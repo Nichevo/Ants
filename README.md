@@ -33,7 +33,7 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 ## Prototype v0: what works
 
 - Smooth terrain: soil, tunnels and water are meshed smoothly (surface nets) on top of the cell grid the game runs on.
-- Strategy: unit counters (soldiers > acid gunners > shieldheads > soldiers and leapers; leapers > gunners and honeypots; guards > scouts and leapers; sappers > towers; scouts > workers), home-ground bonus (+25% damage, -20% damage taken near your own nest), and contested aphid plants that only the side holding them can milk.
+- Strategy: unit counters (soldiers > acid gunners > shieldheads > soldiers and leapers; leapers > gunners and honeypots; guards > scouts and leapers; sappers > towers; scouts > workers), home-ground bonus (+15% damage, -10% damage taken near your own nest), and contested aphid plants that only the side holding them can milk.
 - The enemy AI counters the army types it has seen, raids your foragers with scouts, guards an aphid plant and pulls back from losing raids.
 
 - A voxel antarium (96 × 64 × 36 cells) with soil layers, rocks, a pond, crumbs and two aphid plants.
@@ -57,6 +57,9 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 - Shieldhead squads of 3: slow and very tough.
 - Full roster of nine ant types. Guards (cheap, best at home), leapers (jump up to 9 cells onto gunners, honeypots or the queen), sappers (dig 5× faster when idle, cave in towers, disarm traps), bridgers (chain up on the pond to make a bridge any ant can walk on) and honeypots (follow the army and heal it for food). The enemy AI fields them too.
 - Ants sit on the smooth ground mesh instead of floating on the cell grid.
+- Readable armies: a badge over every squad (type icon, name, count, health; green border yours, red theirs) and a coloured type mark on each ant's back.
+- Formations (Line, Wedge, Ring) and stances (Engage, Hold). Squads keep their places and drift back after a fight; moving several squads puts melee in front and gunners, scouts and honeypots behind.
+- Ants have about twice the health, so fights last long enough to manage.
 - Orders show the route for a moment; in X-ray, right-click goes to the tunnel under the cursor. Workers carry two soil pellets per trip.
 
 ### Controls
@@ -83,4 +86,6 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 | P, H | Pause, help |
 | 5 | Hatch a shieldhead squad |
 | Shift+1..5 | Hatch guards / leapers / sappers / bridgers / honeypots |
+| L / O | Cycle formation (line, wedge, ring) / switch engage and hold |
+| I | Show or hide squad badges |
 | Ctrl+6..9 / 6..9 | Save / select a warband (twice jumps the camera) |

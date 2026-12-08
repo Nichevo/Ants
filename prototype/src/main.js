@@ -1,7 +1,7 @@
 // Scene, camera, input and HUD for the Undersoil prototype.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Game, TYPES, ROOMS, STRONG, WEAK, ARMY_TYPES } from './game.js';
+import { Game, TYPES, ROOMS, STRONG, WEAK, ARMY_TYPES, LOOK, FORMS } from './game.js';
 import { EnemyAI } from './ai.js';
 import { W, D, H, CS, diggable, buildChunk, buildWater, buildTunnels } from './world.js';
 import { nearestWalkable } from './path.js';
@@ -55,6 +55,7 @@ let attackMode = false;
 let sel = new Set(), tool = 'select', paused = false, speed = 1, xray = false, sliceOn = false, sliceZ = 33;
 
 function newGame() {
+  if (typeof badges !== 'undefined') { for (const d of badges.values()) d.remove(); badges.clear(); }
   for (const m of chunks.values()) { scene.remove(m); m.geometry.dispose(); } chunks.clear();
   if (waterMesh) { scene.remove(waterMesh); waterMesh.geometry.dispose(); waterMesh = null; }
   if (tunnelMesh) { scene.remove(tunnelMesh); tunnelMesh.geometry.dispose(); tunnelMesh = null; } tunnelDirty = true;
@@ -356,10 +357,7 @@ addEventListener('pointerup', e => {
     if (foe) { for (const s of sel) game.orderSquad(s, { kind: 'attack', target: foe }); marker(foe.pos, 0xff5040); return; }
     const c = orderTarget(e.clientX, e.clientY); if (!c) return;
     const squads = [...sel], am = e.ctrlKey || e.altKey || attackMode; attackMode = false; $('bAtk').classList.remove('on');
-    squads.forEach((s, i) => {
-      const off = squads.length > 1 ? nearestWalkable(game.world, c[0] + ((i % 3) - 1) * 3, c[1], c[2] + Math.round((Math.floor(i / 3) - .5) * 3), 3) || c : c;
-      game.orderSquad(s, { kind: am ? 'amove' : 'move', cell: off });
-    });
+    game.orderGroup(squads, c, am ? 'amove' : 'move');
     marker(new THREE.Vector3(c[0] + .5, c[1] + .2, c[2] + .5), am ? 0xff9a40 : 0x7dd6ff);
     showRoute(squads[0], am ? 0xff9a40 : 0x7dd6ff);
   }
@@ -395,6 +393,9 @@ addEventListener('keydown', e => {
   else if (k === '5') hatch('shield');
   else if (k >= '6' && k <= '9') { if (e.ctrlKey) saveBand(+k); else recallBand(+k); }
   else if (k === '1') hatch('worker'); else if (k === '2') hatch('soldier'); else if (k === '3') hatch('gunner'); else if (k === '4') hatch('scout');
+  else if (k === 'l' && !e.ctrlKey) setForm();
+  else if (k === 'o') setStance();
+  else if (k === 'i') { badgesOn = !badgesOn; game.say(badgesOn ? 'Squad badges on.' : 'Squad badges off (I).'); }
   else if (k === 'b') setTool(tool === 'tower' ? 'select' : 'tower'); else if (k === 'n') setTool(tool === 'trap' ? 'select' : 'trap');
   else if (k === '[' && sliceOn) setSlice(true, sliceZ - 1); else if (k === ']' && sliceOn) setSlice(true, sliceZ + 1);
   else if (k === 'h' || k === '?') $('help').style.display = $('help').style.display === 'none' ? 'flex' : 'none';
@@ -448,10 +449,51 @@ $('play').onclick = () => { $('help').style.display = 'none'; };
 $('again').onclick = () => newGame();
 $('bClearJobs').onclick = () => { const jobs = game.colonies[0].jobs; newBatch(); for (const j of jobs.values()) batch.push([j.x, j.y, j.z, 0]); jobs.clear(); batch = null; game.say('All dig marks cleared (Ctrl+Z brings them back).'); };
 $('bUndo').onclick = () => undo();
+// formation (L) and stance (O) for the selected squads
+function setForm(f) {
+  const s = [...sel]; if (!s.length) { game.say('Select squads first, then L changes their formation.'); return; }
+  f ||= FORMS[(FORMS.indexOf(s[0].form) + 1) % FORMS.length];
+  for (const q of s) { q.form = f; if (q.anchor && q.units.every(u => !u.order)) game.orderSquad(q, { kind: 'move', cell: q.anchor, dir: q.dir }); }
+  game.say('Formation: ' + f + '.'); updateSel();
+}
+function setStance(st) {
+  const s = [...sel]; if (!s.length) { game.say('Select squads first, then O switches hold / engage.'); return; }
+  st ||= s[0].stance === 'hold' ? 'engage' : 'hold';
+  for (const q of s) { q.stance = st; if (st === 'hold') for (const u of q.units) if (!u.slot) u.slot = u.cell.slice(); }
+  game.say(st === 'hold' ? 'Holding position: they only fight what comes within reach.' : 'Engaging: they chase enemies that come near.'); updateSel();
+}
+const chip = t => `<span class="chip" style="--c:${LOOK[t].color}">${LOOK[t].icon}</span>`;
+let selKey = '';
 function updateSel() {
   const s = [...sel].filter(q => q.units.length); sel = new Set(s);
-  if (!s.length) { $('selinfo').innerHTML = '<i>No squad selected. Click or drag-box your soldiers.</i>'; return; }
-  $('selinfo').innerHTML = s.map(q => { const hp = q.units.reduce((a, u) => a + u.hp, 0), mx = q.units.reduce((a, u) => a + u.max, 0); return `<div class="sq" title="Strong vs ${STRONG[q.type] || '-'}; weak vs ${WEAK[q.type] || '-'}"><b>${TYPES[q.type].label.replace(' squad', '').replace(' pair', '')}</b> ${q.units.length}/${TYPES[q.type].squad}<span class="bar"><i style="width:${100 * hp / mx}%"></i></span></div>`; }).join('') + (() => { const t = [...new Set(s.map(q => q.type))]; return '<div class="hint">' + t.map(k => `<b>${TYPES[k].label.split(' ')[0]}</b>: strong vs ${STRONG[k] || '-'}, weak vs ${WEAK[k] || '-'}`).join('<br>') + '</div>'; })();
+  if (!s.length) { if (selKey !== 'none') { selKey = 'none'; $('selinfo').innerHTML = '<i>No squad selected. Click or drag-box your soldiers.</i>'; } return; }
+  // rebuild only when something changed, so the buttons stay clickable
+  const key = s.map(q => q.id + q.form + q.stance + q.units.length + '|' + Math.round(q.units.reduce((a, u) => a + u.hp, 0))).join();
+  if (key === selKey) return; selKey = key;
+  $('selinfo').innerHTML = s.map(q => { const hp = q.units.reduce((a, u) => a + u.hp, 0), mx = q.units.reduce((a, u) => a + u.max, 0); return `<div class="sq" title="Strong vs ${STRONG[q.type] || '-'}; weak vs ${WEAK[q.type] || '-'}">${chip(q.type)}<b>${LOOK[q.type].name}</b> ${q.units.length}/${TYPES[q.type].squad}<span class="bar"><i style="width:${100 * hp / mx}%"></i></span></div>`; }).join('') +
+    `<div class="row fs">${FORMS.map(f => `<button data-form="${f}" class="${s.every(q => q.form === f) ? 'on' : ''}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}<span class="hint">[L]</span></div>` +
+    `<div class="row fs"><button data-stance="engage" class="${s.every(q => q.stance !== 'hold') ? 'on' : ''}" title="Chase enemies that come near">Engage</button><button data-stance="hold" class="${s.every(q => q.stance === 'hold') ? 'on' : ''}" title="Stay in formation; only fight what comes within reach">Hold</button><span class="hint">[O]</span></div>` + (() => { const t = [...new Set(s.map(q => q.type))]; return '<div class="hint">' + t.map(k => `<b>${TYPES[k].label.split(' ')[0]}</b>: strong vs ${STRONG[k] || '-'}, weak vs ${WEAK[k] || '-'}`).join('<br>') + '</div>'; })();
+}
+
+document.querySelectorAll('[data-hatch]').forEach(b => { const t = b.dataset.hatch; if (LOOK[t]) b.querySelector('span').insertAdjacentHTML('afterbegin', chip(t)); });
+$('selinfo').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.form) setForm(b.dataset.form); if (b.dataset.stance) setStance(b.dataset.stance); });
+
+// ---- squad badges: what each squad is, how many and how healthy, over its centre ----
+let badgesOn = true; const badges = new Map();
+function drawBadges() {
+  const live = new Set();
+  if (badgesOn) for (const q of game.squads) {
+    const vis = q.units.filter(u => !hiddenFn(u)); if (!vis.length) continue;
+    const p = vis.reduce((a, u) => a.add(u.pos), new THREE.Vector3()).multiplyScalar(1 / vis.length); p.y += 1.6 + TYPES[q.type].s * .6;
+    const s = toScreen(p); if (!s) continue;
+    let d = badges.get(q); if (!d) { d = document.createElement('div'); d.className = 'badge t' + q.team; d.innerHTML = `<span class="chip" style="--c:${LOOK[q.type].color}">${LOOK[q.type].icon}</span><span class="nm"></span><b><i></i></b>`; document.body.appendChild(d); badges.set(q, d); }
+    live.add(q);
+    const hp = q.units.reduce((a, u) => a + u.hp, 0), mx = q.units.reduce((a, u) => a + u.max, 0);
+    d.style.transform = `translate(${s[0] | 0}px,${s[1] | 0}px) translate(-50%,-100%)`; d.style.display = '';
+    d.querySelector('.nm').textContent = LOOK[q.type].name + ' ' + q.units.length + (q.stance === 'hold' ? ' ⚓\uFE0E' : '');
+    d.querySelector('i').style.width = (100 * hp / mx | 0) + '%'; d.classList.toggle('sel', sel.has(q));
+  }
+  for (const [q, d] of badges) if (!live.has(q)) { if (!q.units.length) { d.remove(); badges.delete(q); } else d.style.display = 'none'; }
 }
 
 // ---- queen HP bars ----
@@ -518,7 +560,7 @@ function frame() {
     qbars[t].style.display = s ? 'block' : 'none';
     if (s) { qbars[t].style.transform = `translate(${s[0] - 50}px,${s[1] - 20}px)`; qbars[t].querySelector('i').style.width = Math.max(0, 100 * q.hp / q.max) + '%'; }
   });
-  handlePings(); placeRoomTags();
+  handlePings(); placeRoomTags(); drawBadges();
   if (routeLine) { routeLine.life -= dt; routeLine.material.opacity = Math.min(1, routeLine.life); if (routeLine.life <= 0) { scene.remove(routeLine); routeLine.geometry.dispose(); routeLine = null; } }
   hudT -= dt; if (hudT <= 0) { hudT = .2; hud(); }
   renderer.render(scene, camera);

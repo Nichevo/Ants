@@ -4,20 +4,20 @@ import { World, W, D, H, diggable } from './world.js';
 import { findPath, nearestWalkable, spreadCells } from './path.js';
 
 export const TYPES = {
-  worker: { hp: 10, spd: 3.4, dmg: 0, range: 0, cd: 1, cost: 10, time: 4, squad: 1, s: .8, head: 1, gaster: .9, label: 'Worker' },
-  soldier: { hp: 40, spd: 2.8, dmg: 6, range: 1.6, cd: .9, cost: 60, time: 12, squad: 6, s: 1, head: 1.55, gaster: 1.05, label: 'Soldier squad' },
-  gunner: { hp: 22, spd: 2.5, dmg: 5, range: 6, cd: 1.4, cost: 75, time: 14, squad: 6, s: .95, head: .95, gaster: 1.55, label: 'Acid gunner squad' },
-  shield: { hp: 130, spd: 1.9, dmg: 3, range: 1.5, cd: 1, cost: 70, time: 14, squad: 3, s: 1.12, head: 1.9, gaster: 1, label: 'Shieldhead squad' },
-  scout: { hp: 14, spd: 5.2, dmg: 2, range: 1.4, cd: .8, cost: 30, time: 6, squad: 2, s: .72, head: .9, gaster: .75, label: 'Scout pair', sight: 20 },
-  guard: { hp: 22, spd: 3.5, dmg: 3.5, range: 1.4, cd: .7, cost: 35, time: 8, squad: 6, s: .85, head: 1.15, gaster: .9, label: 'Guard squad' },
-  leaper: { hp: 32, spd: 3.3, dmg: 6, range: 1.5, cd: 1, cost: 65, time: 13, squad: 3, s: .95, head: 1.2, gaster: .85, label: 'Leaper squad', leap: 9 },
-  sapper: { hp: 45, spd: 2.4, dmg: 4, range: 1.5, cd: 1, cost: 60, time: 12, squad: 3, s: 1, head: 1.3, gaster: 1.1, label: 'Sapper squad' },
-  bridger: { hp: 24, spd: 3.6, dmg: 2.5, range: 1.4, cd: .9, cost: 40, time: 9, squad: 6, s: .9, head: .9, gaster: .9, label: 'Bridger squad', legs: 1.5 },
-  honeypot: { hp: 60, spd: 2.2, dmg: 0, range: 0, cd: 1, cost: 70, time: 14, squad: 2, s: 1, head: .9, gaster: 2.1, label: 'Honeypot pair' },
-  tower: { hp: 120, spd: 0, dmg: 6, range: 8, cd: 1.5, cost: 50, s: 1, label: 'Spitter tower', sight: 10, food: 0 },
-  beetle: { hp: 170, spd: 1.5, dmg: 9, range: 2.2, cd: 1.3, s: 2.3, label: 'Beetle', food: 40, color: 0x2e6a52 },
-  spider: { hp: 95, spd: 3.4, dmg: 11, range: 2.2, cd: 1.1, s: 2, label: 'Wolf spider', food: 25, color: 0x6e5a44 },
-  queen: { hp: 260, spd: 0, dmg: 0, range: 0, cd: 1, s: 1.5, head: 1.2, gaster: 2.5, label: 'Queen' },
+  worker: { hp: 16, spd: 3.4, dmg: 0, range: 0, cd: 1, cost: 10, time: 4, squad: 1, s: .8, head: 1, gaster: .9, label: 'Worker' },
+  soldier: { hp: 80, spd: 2.8, dmg: 6, range: 1.6, cd: .9, cost: 60, time: 12, squad: 6, s: 1, head: 1.55, gaster: 1.05, label: 'Soldier squad' },
+  gunner: { hp: 44, spd: 2.5, dmg: 5, range: 6, cd: 1.4, cost: 75, time: 14, squad: 6, s: .95, head: .95, gaster: 1.55, label: 'Acid gunner squad' },
+  shield: { hp: 260, spd: 1.9, dmg: 3, range: 1.5, cd: 1, cost: 70, time: 14, squad: 3, s: 1.12, head: 1.9, gaster: 1, label: 'Shieldhead squad' },
+  scout: { hp: 26, spd: 5.2, dmg: 2, range: 1.4, cd: .8, cost: 30, time: 6, squad: 2, s: .72, head: .9, gaster: .75, label: 'Scout pair', sight: 20 },
+  guard: { hp: 44, spd: 3.5, dmg: 3.5, range: 1.4, cd: .7, cost: 35, time: 8, squad: 6, s: .85, head: 1.15, gaster: .9, label: 'Guard squad' },
+  leaper: { hp: 64, spd: 3.3, dmg: 6, range: 1.5, cd: 1, cost: 65, time: 13, squad: 3, s: .95, head: 1.2, gaster: .85, label: 'Leaper squad', leap: 9 },
+  sapper: { hp: 90, spd: 2.4, dmg: 4, range: 1.5, cd: 1, cost: 60, time: 12, squad: 3, s: 1, head: 1.3, gaster: 1.1, label: 'Sapper squad' },
+  bridger: { hp: 46, spd: 3.6, dmg: 2.5, range: 1.4, cd: .9, cost: 40, time: 9, squad: 6, s: .9, head: .9, gaster: .9, label: 'Bridger squad', legs: 1.5 },
+  honeypot: { hp: 110, spd: 2.2, dmg: 0, range: 0, cd: 1, cost: 70, time: 14, squad: 2, s: 1, head: .9, gaster: 2.1, label: 'Honeypot pair' },
+  tower: { hp: 200, spd: 0, dmg: 6, range: 8, cd: 1.5, cost: 50, s: 1, label: 'Spitter tower', sight: 10, food: 0 },
+  beetle: { hp: 300, spd: 1.5, dmg: 9, range: 2.2, cd: 1.3, s: 2.3, label: 'Beetle', food: 40, color: 0x2e6a52 },
+  spider: { hp: 170, spd: 3.4, dmg: 11, range: 2.2, cd: 1.1, s: 2, label: 'Wolf spider', food: 25, color: 0x6e5a44 },
+  queen: { hp: 420, spd: 0, dmg: 0, range: 0, cd: 1, s: 1.5, head: 1.2, gaster: 2.5, label: 'Queen' },
 };
 export const TEAM_COLORS = [0x2b231e, 0xb3301c, 0x777777];
 export const WILD = 2;
@@ -39,6 +39,30 @@ export const COUNTERS = {
 };
 export const STRONG = { soldier: 'acid gunners and guards', gunner: 'shieldheads and guards', shield: 'soldiers and leapers', scout: 'workers', guard: 'scouts, leapers and insects, best at home', leaper: 'gunners and honeypots', sapper: 'towers and traps', bridger: 'nothing, but they float your ants across water', honeypot: 'nothing, but they heal ants nearby' };
 export const WEAK = { soldier: 'shieldheads', gunner: 'soldiers and leapers', shield: 'acid gunners', scout: 'everything else', guard: 'soldiers and gunners', leaper: 'shieldheads and guards', sapper: 'open fights', bridger: 'any fight', honeypot: 'leapers and scouts' };
+// How each army type shows up on screen: badge icon, short name and an accent colour (also painted on the ant's back).
+export const LOOK = {
+  soldier: { icon: '⚔\uFE0E', name: 'Soldiers', color: '#e8553a' },
+  gunner: { icon: '✺', name: 'Gunners', color: '#a6e22e' },
+  shield: { icon: '⛨\uFE0E', name: 'Shieldheads', color: '#6fa8dc' },
+  scout: { icon: '◉', name: 'Scouts', color: '#f4d03f' },
+  guard: { icon: '♜', name: 'Guards', color: '#3cc6b0' },
+  leaper: { icon: '➚', name: 'Leapers', color: '#b07ce8' },
+  sapper: { icon: '⛏\uFE0E', name: 'Sappers', color: '#d9893b' },
+  bridger: { icon: '≋', name: 'Bridgers', color: '#5fd3f0' },
+  honeypot: { icon: '✚', name: 'Honeypots', color: '#ffb340' },
+};
+// Formations: where each ant of a squad stands relative to the squad's spot, facing the way it moved.
+export const FORMS = ['line', 'wedge', 'ring'];
+const FRONT = ['shield', 'soldier', 'guard', 'leaper', 'sapper'];
+function formOffsets(form, n) {
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    if (form === 'wedge') { const row = Math.ceil(k / 2), side = k % 2 ? 1 : -1; out.push([k ? side * row * 1.3 : 0, 1.2 - row * 1.3]); }
+    else if (form === 'ring') { const a = 2 * Math.PI * k / n, r = Math.max(1.4, n * .34); out.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    else out.push([(k - (n - 1) / 2) * 1.6, 0]);
+  }
+  return out;
+}
 export const ARMY_TYPES = ['soldier', 'gunner', 'scout', 'shield', 'guard', 'leaper', 'sapper', 'bridger', 'honeypot'];
 
 let NEXT = 1;
@@ -95,7 +119,7 @@ export class Game {
   }
   spawnSquad(team, type) {
     const c = this.colonies[team], T = TYPES[type];
-    const sq = { id: NEXT++, team, type, units: [] };
+    const sq = { id: NEXT++, team, type, units: [], form: type === 'honeypot' ? 'ring' : 'line', stance: 'engage' };
     for (let i = 0; i < T.squad; i++) { const u = this.spawn(team, type, c.nest.royal); u.squad = sq; sq.units.push(u); }
     this.squads.push(sq);
     const e = c.nest.entrance, rally = nearestWalkable(this.world, e[0] + (team ? -5 : 5), e[1] + 1, e[2] + (this.squads.filter(s => s.team === team).length % 3 - 1) * 5, 5);
@@ -134,15 +158,55 @@ export class Game {
   // ---- player commands ----
   orderSquad(sq, order) {
     if (order.kind === 'move' || order.kind === 'amove') {
-      let cells = spreadCells(this.world, order.cell, sq.units.length);
+      let cells = this.formationCells(sq, order.cell, order.dir);
       // bridgers sent into water string out in a chain back toward where they came from: a living bridge
       if (sq.type === 'bridger' && this.floatCell(order.cell[0], order.cell[2]) && sq.units.length) {
         const w = this.world, t = order.cell, c = sq.units.reduce((a, u) => [a[0] + u.cell[0], a[1] + u.cell[2]], [0, 0]).map(v => v / sq.units.length);
         let dx = c[0] - t[0], dz = c[1] - t[2]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
         cells = sq.units.map((_, k) => { const x = Math.round(t[0] + dx * k * 3.5), z = Math.round(t[2] + dz * k * 3.5); return this.floatCell(x, z) || nearestWalkable(w, x, w.top(x, z) + 1, z, 2) || t; });
       }
-      sq.units.forEach((u, i) => { u.order = { kind: order.kind, cell: cells[i] || order.cell }; this.go(u, u.order.cell, 0); });
+      sq.anchor = order.cell.slice();
+      sq.units.forEach((u, i) => { u.order = { kind: order.kind, cell: cells[i] || order.cell }; u.slot = u.order.cell; u.tries = 0; if (!this.go(u, u.order.cell, 0)) this.go(u, u.order.cell, 1.5); });
     } else sq.units.forEach(u => { u.order = order; u.path = null; u.repath = 0; });
+  }
+  // the cells a squad's ants stand on at spot c, facing dir; ants are matched to slots left to right so they don't cross
+  formationCells(sq, c, dir) {
+    const w = this.world, n = sq.units.length; if (!n) return [];
+    if (!dir) { const m = sq.units.reduce((a, u) => [a[0] + u.cell[0] / n, a[1] + u.cell[2] / n], [0, 0]); dir = [c[0] - m[0], c[2] - m[1]]; }
+    let l = Math.hypot(dir[0], dir[1]); const f = l > .5 ? [dir[0] / l, dir[1] / l] : [1, 0], r = [-f[1], f[0]];
+    sq.dir = f;
+    const used = new Set(), slots = [];
+    for (const [lat, fw] of formOffsets(sq.form, n)) {
+      const x = Math.round(c[0] + r[0] * lat + f[0] * fw), z = Math.round(c[2] + r[1] * lat + f[1] * fw);
+      let p = nearestWalkable(w, x, c[1], z, 2); if (p && (used.has(p.join()) || Math.abs(p[1] - c[1]) > 3)) p = null;
+      if (p) used.add(p.join()); slots.push({ p, lat });
+    }
+    const spare = spreadCells(w, c, n * 2).filter(p => !used.has(p.join()));
+    for (const s of slots) if (!s.p) { s.p = spare.shift() || c.slice(); used.add(s.p.join()); }
+    // left-to-right matching
+    const side = u => (u.cell[0] - c[0]) * r[0] + (u.cell[2] - c[2]) * r[1];
+    const order = sq.units.map((u, i) => i).sort((a, b) => side(sq.units[a]) - side(sq.units[b]));
+    const sorted = slots.slice().sort((a, b) => a.lat - b.lat), out = [];
+    order.forEach((ui, k) => { out[ui] = sorted[k].p; });
+    return out;
+  }
+  // several squads at once: melee squads in front, gunners, scouts and honeypots behind, side by side
+  orderGroup(squads, c, kind) {
+    if (squads.length === 1) { this.orderSquad(squads[0], { kind, cell: c }); return; }
+    const all = squads.flatMap(s => s.units); if (!all.length) return;
+    const m = all.reduce((a, u) => [a[0] + u.cell[0] / all.length, a[1] + u.cell[2] / all.length], [0, 0]);
+    let f = [c[0] - m[0], c[2] - m[1]]; const l = Math.hypot(...f); f = l > .5 ? [f[0] / l, f[1] / l] : [1, 0]; const r = [-f[1], f[0]];
+    const front = squads.filter(s => FRONT.includes(s.type)), back = squads.filter(s => !FRONT.includes(s.type));
+    const width = s => s.form === 'line' ? s.units.length * 1.6 + 1 : 4.5;
+    const place = (row, fw) => {
+      const total = row.reduce((a, s) => a + width(s), 0); let x = -total / 2;
+      for (const s of row) {
+        const lat = x + width(s) / 2; x += width(s);
+        const p = [Math.round(c[0] + r[0] * lat + f[0] * fw), c[1], Math.round(c[2] + r[1] * lat + f[1] * fw)];
+        this.orderSquad(s, { kind, cell: nearestWalkable(this.world, p[0], p[1], p[2], 3) || c, dir: f });
+      }
+    };
+    place(front, 0); place(back, front.length ? -3.5 : 0);
   }
   addJob(team, x, y, z) {
     const w = this.world; if (!w.inb(x, y, z) || !diggable(w.vox[w.idx(x, y, z)])) return;
@@ -193,7 +257,7 @@ export class Game {
       if (sap) { t.armed = false; t.sprung = -99; if (sap.team === 0) this.say('Your sappers disarmed a pit trap.'); else if (t.team === 0) this.say('Enemy sappers disarmed one of your traps.'); continue; }
       for (const u of this.units) if (u.team !== t.team && u.type !== 'tower' && Math.abs(u.cell[0] - t.cell[0]) <= 1 && Math.abs(u.cell[1] - t.cell[1]) <= 1 && Math.abs(u.cell[2] - t.cell[2]) <= 1) {
         t.armed = false; t.sprung = this.time;
-        for (const v of this.units) if (v.team !== t.team && v.type !== 'tower' && dist(v.cell, t.cell) < 2.6) { this.hurt(v, 30, null); v.stun = this.time + 3; }
+        for (const v of this.units) if (v.team !== t.team && v.type !== 'tower' && dist(v.cell, t.cell) < 2.6) { this.hurt(v, 50, null); v.stun = this.time + 3; }
         if (t.team === 0) this.say('Pit trap sprung!'); break;
       }
     }
@@ -222,7 +286,7 @@ export class Game {
   caveIn(t) {
     const w = this.world, [x, y, z] = t.cell;
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let dy = 1; dy <= 2; dy++) if (w.inb(x + dx, y - dy, z + dz) && diggable(w.vox[w.idx(x + dx, y - dy, z + dz)])) w.dig(x + dx, y - dy, z + dz);
-    for (const v of this.units) if (v.team === t.team && v !== t && v.type !== 'queen' && dist(v.cell, t.cell) < 3.5) { this.hurt(v, 25, null); v.stun = this.time + 2; }
+    for (const v of this.units) if (v.team === t.team && v !== t && v.type !== 'queen' && dist(v.cell, t.cell) < 3.5) { this.hurt(v, 45, null); v.stun = this.time + 2; }
     this.say(t.team === 0 ? 'Enemy sappers caved in one of your towers!' : 'Your sappers caved in an enemy tower!');
   }
   // bridgers swim, and ants on a bridge are carried over the water
@@ -234,13 +298,13 @@ export class Game {
   // fighting on your own ground: +25% damage dealt, -20% damage taken near your royal chamber or entrance
   atHome(u) { const c = this.colonies[u.team]; if (!c) return false; const n = c.nest; return dist(u.cell, n.royal) < 16 || dist(u.cell, n.entrance) < 12; }
   hurt(u, dmg, src) {
-    if (src) { dmg *= (COUNTERS[src.type] && COUNTERS[src.type][u.type]) || 1; if (this.atHome(src)) dmg *= src.type === 'guard' ? 1.6 : 1.25; }
-    if (this.atHome(u) && u.type !== 'queen') dmg *= .8;
+    if (src) { dmg *= (COUNTERS[src.type] && COUNTERS[src.type][u.type]) || 1; if (this.atHome(src)) dmg *= src.type === 'guard' ? 1.5 : 1.15; }
+    if (this.atHome(u) && u.type !== 'queen') dmg *= .9;
     u.hp -= dmg; u.hitT = this.time; if (src) { u.killer = src.team; u.killedBy = src.type; if (u.team === WILD) u.aggro = src; }
     if (u.type === 'queen' && u.team === 0 && (!this.lastQ || this.time - this.lastQ > 8)) { this.lastQ = this.time; this.say('Your queen is under attack!'); }
     // the hit unit and its squad fight back
     if (src && src.hp > 0 && u.type !== 'worker' && u.type !== 'queen' && u.type !== 'honeypot' && (!u.order || u.order.kind !== 'move')) {
-      if (u.squad) u.squad.units.forEach(m => { if (m.type === 'honeypot' || m.leap || (m.type === 'bridger' && this.world.floats(...m.cell))) return; if (!m.order || m.order.kind !== 'move') m.order = { kind: 'attack', target: src, resume: m.order && m.order.kind === 'amove' ? m.order : (m.order && m.order.resume) || null }; });
+      if (u.squad && u.squad.stance !== 'hold') u.squad.units.forEach(m => { if (m.type === 'honeypot' || m.leap || (m.type === 'bridger' && this.world.floats(...m.cell))) return; if (!m.order || m.order.kind !== 'move') m.order = { kind: 'attack', target: src, resume: m.order && m.order.kind === 'amove' ? m.order : (m.order && m.order.resume) || null }; });
     }
   }
 
@@ -387,7 +451,7 @@ export class Game {
     u.leap = null; const c = nearestWalkable(this.world, Math.floor(L.b.x), Math.floor(L.b.y + .3), Math.floor(L.b.z), 3);
     if (c) { u.cell = c; u.pos.set(c[0] + .5, c[1] + .05, c[2] + .5); }
     u.path = null; u.repath = 0; u.cd = 0;
-    if (L.target.hp > 0 && L.target.pos.distanceTo(u.pos) < 2.5) { this.hurt(L.target, 7, u); if (L.target.type !== 'queen') L.target.stun = this.time + .8; }
+    if (L.target.hp > 0 && L.target.pos.distanceTo(u.pos) < 2.5) { this.hurt(L.target, 12, u); if (L.target.type !== 'queen') L.target.stun = this.time + .8; }
   }
   // leapers go for the back line: gunners, honeypots and the queen first
   pickTarget(u, r) {
@@ -419,6 +483,11 @@ export class Game {
     let target = null;
     if (u.order && u.order.kind === 'attack') target = u.order.target;
     else if (u.type === 'bridger' && !u.order && this.world.floats(...u.cell)) target = null;   // a bridge holds its place
+    else if (!u.order && u.squad && u.squad.stance === 'hold') {
+      // holding: only fight what comes within reach of its place, never chase
+      const t = this.pickTarget(u, T.range + 1.5), home = u.slot || u.cell;
+      target = t && dist(t.cell, home) < T.range + 2.5 ? t : null;
+    }
     else if (!u.order || u.order.kind === 'amove') target = this.pickTarget(u, u.order ? 9 : 6.5);
     if (target && u.task) { if (u.task.job) u.task.job.claim = null; u.task = null; u.work = 0; }
     if (target) {
@@ -433,7 +502,14 @@ export class Game {
     if (o && u.task) { if (u.task.job) u.task.job.claim = null; u.task = null; u.work = 0; }
     if (!o && u.type === 'sapper' && this.sapperDig(u, this.colonies[u.team], dt)) return;
     if (o && (o.kind === 'move' || o.kind === 'amove')) {
-      if (!u.path || u.pi >= u.path.length) { if (dist(u.cell, o.cell) < 2.5 || u.repath <= 0) { if (dist(u.cell, o.cell) < 2.5) u.order = null; else { u.repath = 2; this.go(u, o.cell, 1.5); } } }
+      if (!u.path || u.pi >= u.path.length) {
+        const d = dist(u.cell, o.cell);
+        if (d < 1.3 || (d < 2.5 && u.tries > 1)) u.order = null;
+        else if (u.repath <= 0) { u.repath = 1.5; u.tries = (u.tries || 0) + 1; if (u.tries > 4) u.order = null; else if (!this.go(u, o.cell, 0)) this.go(u, o.cell, 1.5); }
+      }
+    } else if (!o && u.slot && (!u.path || u.pi >= u.path.length) && u.repath <= 0 && dist(u.cell, u.slot) > 1.5) {
+      // after a fight, drift back to its place in the formation
+      u.repath = 2; if (!this.go(u, u.slot, 0)) this.go(u, u.slot, 1.5);
     }
   }
 }
