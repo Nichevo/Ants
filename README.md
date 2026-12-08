@@ -42,7 +42,11 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 - Squads: select, attack-move, move, attack a target. Units fight back automatically.
 - Slice view, X-ray view (tunnels and chambers glow inside faint soil), a nest side view and fog of war for enemy units.
 - Underground planning: tunnel and chamber tools with a preview ghost, aimed at a depth grid in X-ray or at the cut face in slice view.
-- The enemy AI builds an economy, digs, defends its nest and raids your queen in growing waves. Its bonuses are stated in the help screen.
+- The enemy AI builds an economy, digs, builds towers, defends its nest and raids your queen in growing waves. Easy, Normal and Hard differ in raid timing, army size and a small food bonus, all stated in the help screen.
+- Scout pairs: fast, and they see almost twice as far as other ants.
+- Defenses: spitter towers (shoot anything hostile in range) and hidden pit traps (one-shot damage and stun).
+- Wild insects: beetles wander and fight back (40 food when killed); wolf spiders hunt ants on the surface. New ones arrive over time.
+- The queen bites ants that reach her.
 
 ### Controls
 
@@ -50,11 +54,15 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 | --- | --- |
 | WASD / arrows, Q/E, wheel, middle-drag | Pan, turn, zoom, orbit |
 | Left click / drag box | Select squads (Shift adds, Ctrl+A all) |
-| Right click | Attack-move (Shift: move only; on an enemy: attack it) |
-| 1 / 2 / 3 | Hatch worker / soldier squad / acid gunner squad |
+| Right click | Move, ignoring enemies (Ctrl: attack-move; on an enemy: attack it) |
+| Backspace | Selected squads (or all) fall back to the nest |
+| 1 / 2 / 3 / 4 | Hatch worker / soldier squad / acid gunner squad / scout pair |
+| B / N | Place a spitter tower / pit trap |
 | G | Dig brush: left paints dig marks, right erases |
 | T | Tunnel tool: click start, then end (Shift keeps going) |
 | C | Chamber stamp (size from the brush slider) |
+| K / Delete | Eraser: sweep to remove planned cells, Shift+click removes a connected section |
+| Ctrl+Z | Undo the last dig plan change |
 | R / PgDn | Raise / lower the dig depth grid (dig tools aim at it in X-ray) |
 | V | Side view of your nest through the slice |
 | Z | Place the spoil heap |
