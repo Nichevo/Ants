@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Undersoil Game Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a game pitch bible, illustrated and lively but readable
+   IDEA a studio design bible for the game: each section is a page of the bible with its own mockup plate
+   PICTURE the in-game battlefield screenshot mockup with HUD, then roster cards, nest cross-section, loop diagram
+   COLOUR one fixed night-soil world: umber ground, leaf green support, honey amber accent, rival red, water blue
+   TYPE Barlow Condensed 700/800 display + Barlow text
+   LAYOUT title strip over full-width screenshot; then two-column bands (text beside plate), stacking under 600px */
+:root{color-scheme:dark;--bg:#1a120c;--bg2:#24190f;--card:#2d2014;--line:#4a3725;--ink:#f4eadb;--mut:#c9b79f;--leaf:#8bcf4f;--honey:#f5a623;--red:#e2513a;--water:#4fb3e0;--soil:#7a5432}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1{font-size:clamp(40px,6vw,72px);font-weight:800}
+h2{font-size:clamp(30px,3.6vw,46px);font-weight:700;margin-bottom:14px}
+h3{font-size:22px;font-weight:700;margin:18px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.alt{background:var(--bg2)}
+.top{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between;padding-bottom:18px}
+.top p{color:var(--mut);margin:0;max-width:52ch}
+.lede{font-size:19px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);background:#120c07;border-bottom:1px solid var(--line);position:relative;z-index:5}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:6px;font-weight:600;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--card);outline:2px solid var(--honey)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0}}
+.shot{border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#0e0a06}
+.shot svg{display:block;width:100%;height:auto}
+.scroll{overflow-x:auto}
+.wide{min-width:680px}
+.cap{color:var(--mut);font-size:14px;margin-top:10px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,56px);align-items:start}
+.pillars{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:22px}
+.pill{background:var(--card);border-radius:10px;padding:16px 18px;border-top:3px solid var(--c,var(--honey))}
+.pill b{font-family:"Barlow Condensed";font-size:22px;display:block;margin-bottom:4px}
+.pill span{color:var(--mut);font-size:15.5px}
+ul{padding-left:20px;margin:0 0 12px}li{margin-bottom:6px}
+.k{color:var(--honey);font-weight:600}
+.roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px;margin-top:20px}
+.card{background:var(--card);border-radius:12px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column}
+.card .art{background:radial-gradient(ellipse at 50% 60%,#8a6a44,#4a3420);height:140px}
+.card .art svg{width:100%;height:100%;display:block}
+.card .bd{padding:12px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card h3{margin:0;font-size:24px}
+.role{color:var(--honey);font-weight:600;font-size:14px}
+.card p{font-size:15px;margin:0;color:var(--mut)}
+.st{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:4px 8px;align-items:center;font-size:13px;margin:4px 0}
+.bar{height:7px;background:#1a120c;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--leaf);border-radius:4px}
+.vs{font-size:14px;margin-top:auto}.vs b{color:var(--leaf)}.vs em{font-style:normal;color:var(--red);font-weight:600}
+.cost{font-size:13px;color:var(--honey);white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:"Barlow Condensed";font-size:18px;color:var(--honey)}
+td:first-child{font-weight:600;white-space:nowrap}
+.foes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.foe{background:var(--card);border-radius:10px;padding:14px 16px;border-left:4px solid var(--c,var(--red))}
+.foe b{font-family:"Barlow Condensed";font-size:21px}
+.foe p{font-size:15px;color:var(--mut);margin:4px 0 0}
+.tag{display:inline-block;font-size:12.5px;font-weight:600;padding:1px 8px;border-radius:20px;background:#3a2a1a;color:var(--mut);margin-left:6px;vertical-align:middle}
+.road{display:grid;gap:12px}
+.ph{display:grid;grid-template-columns:9em minmax(0,1fr);gap:16px;background:var(--card);border-radius:10px;padding:14px 18px}
+.ph h3{margin:0}.ph .t{color:var(--honey);font-size:14px;font-weight:600}
+.ph ul{margin:6px 0 0}
+.fig{position:relative}
+.note{background:#3a2814;border-left:4px solid var(--honey);padding:12px 16px;border-radius:6px;font-size:15.5px}
+footer{color:var(--mut);font-size:14px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.ph{grid-template-columns:minmax(0,1fr);gap:4px}table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td::before{content:attr(data-l) ": ";color:var(--honey);font-weight:600}}
+.stage{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#2a1d12;height:clamp(420px,62vw,760px)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
+.stage.short{height:clamp(380px,48vw,600px)}
+.lbls{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;left:0;top:0;font:700 15px/1.1 "Barlow Condensed",sans-serif;color:#fff;background:rgba(20,13,8,.78);padding:4px 8px;border-radius:5px;white-space:nowrap;border-bottom:2px solid #c9b79f}
+.lb.r{border-color:var(--red)}.lb.y{border-color:var(--honey)}.lb.g{border-color:var(--leaf)}.lb.b{border-color:var(--water)}
+.nolbl .lbls{display:none}
+.hud{position:absolute;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px 10px;background:linear-gradient(#140d08f0,#140d08c0);font:600 15px/1 "Barlow Condensed",sans-serif;pointer-events:none}
+.hud .fd{font-size:20px;font-weight:800;color:#fff;display:flex;align-items:center;gap:6px}.hud .fd i{width:14px;height:14px;border-radius:50%;background:var(--honey);display:inline-block}
+.hud .up{color:var(--leaf)}.hud .ch{background:#2d2014;border-radius:5px;padding:5px 8px;color:var(--mut)}.hud .ch b{color:#fff;margin-left:6px}.hud .sp{flex:1}
+.qp{position:absolute;right:10px;bottom:10px;width:min(330px,44%);background:#140d08e8;border:2px solid var(--honey);border-radius:8px;padding:8px 10px;font:600 14px/1.2 "Barlow Condensed",sans-serif;color:var(--mut);pointer-events:none}
+.qp h4{margin:0 0 6px;color:var(--honey);font-size:19px;display:flex;justify-content:space-between}.qp h4 span{color:var(--mut);font-size:14px}
+.qq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:6px}.qq div{background:#2d2014;border-radius:5px;padding:5px;text-align:center}.qq em{display:block;height:5px;border-radius:3px;background:#3a2a1a;margin-top:4px;overflow:hidden}.qq em i{display:block;height:100%;background:var(--honey)}
+.ctr{position:absolute;left:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px;max-width:55%}
+.ctr button{font:700 15px "Barlow Condensed",sans-serif;min-height:40px;padding:0 14px;border-radius:7px;border:1px solid #6a5034;background:#1d140cdd;color:var(--ink);cursor:pointer}
+.ctr button[aria-pressed=true]{background:var(--honey);color:#1a120c;border-color:var(--honey)}
+.ctr button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.pal,.pbar{display:none;position:absolute;pointer-events:none;font:700 15px "Barlow Condensed",sans-serif}
+.planning .pal{display:flex;flex-direction:column;gap:4px;left:10px;top:56px;background:#0e1a22e8;border:2px solid #6ad1ff;border-radius:8px;padding:8px}
+.pal b{color:#6ad1ff;font-size:17px;margin-bottom:2px}.pal span{color:#dff4ff;background:#16303d;border-radius:5px;padding:6px 10px}.pal span.on{background:#6ad1ff;color:#0e1a22}
+.planning .pbar{display:flex;gap:10px;align-items:center;left:50%;transform:translateX(-50%);top:56px;background:#0e1a22e8;border:2px solid #6ad1ff;border-radius:8px;padding:6px 6px 6px 12px;color:#dff4ff;white-space:nowrap}
+.pbar i{font-style:normal;background:var(--leaf);color:#10200a;border-radius:5px;padding:5px 14px}
+.planning .qp,.planning .hint{display:none}
+@media(max-width:700px){.planning .pal{display:none}.pbar{font-size:13px}}
+.slc{display:none;position:absolute;left:50%;transform:translateX(-50%);top:56px;align-items:center;gap:10px;background:#140d08ee;border:2px solid var(--honey);border-radius:8px;padding:6px 14px;font:700 15px "Barlow Condensed",sans-serif;color:var(--ink)}
+.slicing .slc{display:flex}.slicing .qp,.slicing .hint{display:none}
+.slc input{width:min(320px,45vw);accent-color:var(--honey);height:28px}
+.slc span{min-width:2.2em;text-align:right;font-variant-numeric:tabular-nums}
+.nogl::after{content:"3D view needs WebGL, which this browser has turned off.";position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);background:#2a1d12}
+.hint{position:absolute;right:12px;top:56px;color:#f4eadbcc;font:600 14px Barlow,sans-serif;pointer-events:none;text-shadow:0 1px 3px #000}
+.card .art{height:170px;background:radial-gradient(ellipse at 50% 65%,#8a6a44,#3a2717)}.card .art img{width:100%;height:100%;object-fit:contain;display:block}
+.foe img{width:100%;height:150px;object-fit:contain;display:block;margin:-4px 0 6px;background:radial-gradient(ellipse at 50% 65%,#6a5034,transparent 70%)}
+.lineup{position:relative;border-radius:12px;overflow:hidden;background:linear-gradient(#5a4026,#3a2717);border:1px solid var(--line)}.lineup img{display:block;width:100%;height:auto;aspect-ratio:1600/320}
+.lineup .names{position:relative;height:34px;background:#1a120c}.lineup .names span{position:absolute;top:8px;transform:translateX(-50%);font:700 14px "Barlow Condensed",sans-serif;white-space:nowrap;color:var(--mut)}
+@media(max-width:700px){.qp{display:none}.ctr{max-width:100%}.hud .ch:nth-child(n+5){display:none}.lineup .names span:nth-child(even){display:none}}
+@media(prefers-reduced-motion:reduce){.trail{animation:none!important}}
+.trail{animation:march 1.6s linear infinite}
+@keyframes march{to{stroke-dashoffset:-24}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+ <div class="in top">
+  <div><h1>Undersoil</h1><p class="lede" style="color:var(--ink);margin-top:6px">An ant colony real-time strategy game. Game plan and art mockups, draft 1.</p></div>
+  <p>You are the will of the colony. The queen makes the ants, the workers run themselves, and you lead the army across a backyard you can dig, flood and tear apart.</p>
+ </div>
+</header>
+<nav class="scroll" aria-label="Sections">
+ <a href="#concept">Concept</a><a href="#loop">Game loop</a><a href="#economy">Food and hive</a><a href="#defense">Defenses</a><a href="#workers">Workers</a><a href="#army">Army</a><a href="#enemies">Enemies</a><a href="#terrain">Terrain</a><a href="#look">Art and camera</a><a href="#controls">Controls</a><a href="#ui">UI</a><a href="#roadmap">Roadmap</a>
+</nav>
+
+<section class="band" style="padding-top:22px">
+ <div class="in">
+  <div class="stage" id="stage1"><canvas aria-label="Live 3D mockup of a battle on the surface"></canvas><div class="lbls"></div>
+   <div class="hud"><span class="fd"><i></i>Food 1,240</span><span class="up">+38/min</span><span class="ch">Workers<b>112</b></span><span class="ch">Soldiers<b>24</b></span><span class="ch">Gunners<b>10</b></span><span class="ch">Shieldheads<b>4</b></span><span class="ch">Sappers<b>6</b></span><span class="sp"></span><span class="ch">Population<b>156 / 200</b></span><span class="ch"><b>12:48</b></span></div>
+   <div class="hint">Drag to look around</div>
+   <div class="ctr"><button data-view="overview" aria-pressed="false">Overview</button><button data-view="battle" aria-pressed="true">Battle</button><button data-view="close" aria-pressed="false">Close-up</button><button data-plan aria-pressed="false">Plan mode</button><button data-xray aria-pressed="false">X-ray underground</button><button data-slice aria-pressed="false">Slice view</button><button data-lbl aria-pressed="true">Labels</button></div>
+   <div class="slc"><label for="slz">Slice position</label><input id="slz" type="range" min="-36" max="36" step="1" value="4"><span id="slzv">+4</span></div>
+   <div class="pal" aria-hidden="true"><b>Plan</b><span class="on">Dig</span><span>Tunnel</span><span>Chamber</span><span>Fill</span><span>Drop zone</span><span>Tower</span><span>Trap</span><span>Waypoint</span><span>Erase</span></div>
+   <div class="pbar" aria-hidden="true">Planning: time slowed to 25% · 4 jobs queued · 340 soil to move <i>Go</i></div>
+   <div class="qp"><h4>Queen <span>4 eggs/min</span></h4><div class="qq"><div>Gunner<em><i style="width:70%"></i></em></div><div>Gunner<em><i style="width:35%"></i></em></div><div>Sapper<em><i style="width:10%"></i></em></div><div>Worker<em><i style="width:0"></i></em></div></div>Nursery 18 / 24 larvae, next hatch 0:14</div>
+  </div>
+  <p class="cap">Live 3D mockup, real-time. Workers stream along a scent trail to the crumbs, others milk an aphid herd on a plant while soldiers face a ladybug, a squad crosses the twig bridge to the fight, gunners spit acid from a pebble, the spitter tower and pit trap guard the nest, a sapper digs a crater, and a wasp circles overhead. Use the buttons to try the three camera zooms, Slice view (drag the slider to move the cut), Plan mode to see the planning tools, and X-ray to see the tunnels and royal chamber under the surface. Overview shows the whole glass antarium.</p>
+ </div>
+</section>
+
+<section class="band alt" id="concept">
+ <div class="in">
+  <h2>The idea in one paragraph</h2>
+  <p class="lede">Undersoil is a top-down RTS where your base is alive. The queen is your only production building, food is your only currency, and your real assets are how many ants of each type you have. Workers forage and dig on their own, so your hands are free for war. The map is a fully diggable 3D backyard: tunnels, cave-ins, puddles, grass stalks and pebbles are the strategy.</p>
+  <div class="pillars">
+   <div class="pill" style="--c:var(--honey)"><b>Food is everything</b><span>One currency. It feeds the queen, raises larvae and keeps every ant alive. Starve and the colony shrinks.</span></div>
+   <div class="pill" style="--c:var(--leaf)"><b>The colony is your army count</b><span>Your strength is your headcount by type. Every ant lost is food lost.</span></div>
+   <div class="pill" style="--c:var(--soil)"><b>Grow and guard the hive</b><span>Dig chambers for storage, nursery space and population room, then fortify with towers and traps.</span></div>
+   <div class="pill" style="--c:var(--water)"><b>Break the world</b><span>Dig, flood and build inside a giant glass antarium. Every bit of soil you dig has to go somewhere.</span></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="loop">
+ <div class="in two">
+  <div>
+   <h2>Game loop</h2>
+   <p>A match runs 20 to 35 minutes. The minute to minute loop is short and readable:</p>
+   <ul>
+    <li><span class="k">Forage:</span> workers bring food home automatically. You decide where to point them.</li>
+    <li><span class="k">Store:</span> food fills granary chambers. Full granaries waste food, so you dig more.</li>
+    <li><span class="k">Breed:</span> the queen turns food into eggs. Larvae need feeding before they hatch into the type you chose.</li>
+    <li><span class="k">Fight:</span> the army takes ground, kills insects and raids rivals. Kills drop prey that workers haul home as food.</li>
+    <li><span class="k">Expand:</span> food and space let you dig a bigger hive, and later launch a winged princess to found an outpost nest.</li>
+   </ul>
+   <p>Win by killing every rival queen, or by holding the map's prize (a fallen fruit or a sugar spill) for 3 minutes. Lose if your queen dies.</p>
+  </div>
+  <div class="fig"><svg id="loopfig" viewBox="0 0 560 460" role="img" aria-label="Core loop diagram" style="width:100%;height:auto;display:block"></svg></div>
+ </div>
+</section>
+
+<section class="band alt" id="economy">
+ <div class="in">
+  <h2>Food and the hive</h2>
+  <div class="two">
+   <div>
+    <p>There are only two numbers that matter: <span class="k">food stored</span> and <span class="k">ants by type</span>. Everything else in the economy is a way to grow one of those.</p>
+    <h3>Food</h3>
+    <ul>
+     <li><b>Sources:</b> crumbs and seeds (steady, low), fallen fruit (big, contested), prey and enemy corpses (from fighting), honeydew from aphids you farm on plants (steady, needs defending).</li>
+     <li><b>Upkeep:</b> every ant eats a little each minute. Soldiers eat more than workers. If stored food hits zero, the oldest ants die first, then larvae.</li>
+     <li><b>Spoilage:</b> food above granary capacity rots, so storage limits how much you can bank.</li>
+    </ul>
+    <h3>Aphid farming</h3>
+    <ul>
+     <li><b>Claim a herd:</b> scouts find wild aphids on plants. Mark the plant as a pasture and workers start tending them. Aphids multiply up to what the plant can hold.</li>
+     <li><b>Honeydew:</b> tending workers milk the aphids and carry honeydew home. It starts slow but becomes the steadiest food in the mid game, which makes it an investment versus quick crumbs.</li>
+     <li><b>Root stables:</b> dig a chamber next to plant roots and move aphids underground. They're safe from ladybugs and wasps but give less honeydew.</li>
+     <li><b>Threats:</b> ladybugs and wasps eat aphids, and enemy raiders can steal a herd and carry it to their own plant. Guard your pastures with soldiers or a sentry post.</li>
+     <li><b>Water matters:</b> plants need water. Drain the pond next to an enemy pasture and their plant wilts.</li>
+     <li>Plants are contested map points. Honeydew is also what honeypot ants store.</li>
+    </ul>
+    <h3>The queen</h3>
+    <ul>
+     <li>She sits in the royal chamber and works like a production building with a queue.</li>
+     <li>Each ant costs food and time: egg, then larva (fed), then pupa, then a grown ant of the type you picked.</li>
+     <li>Her lay rate grows with how well fed she is and with royal chamber upgrades. If she is hurt, production slows.</li>
+     <li>Late game she can raise a winged princess who flies off to start a second nest, your expansion.</li>
+    </ul>
+   </div>
+   <div>
+    <h3 style="margin-top:0">The hive: chambers you dig</h3>
+    <div class="scroll"><table class="stack">
+     <thead><tr><th>Chamber</th><th>What it does</th></tr></thead>
+     <tbody>
+      <tr><td data-l="Chamber">Royal chamber</td><td data-l="Does">Home of the queen. Upgrade it to lay faster and queue more eggs.</td></tr>
+      <tr><td data-l="Chamber">Nursery</td><td data-l="Does">Holds larvae. Size limits how many ants grow at once.</td></tr>
+      <tr><td data-l="Chamber">Granary</td><td data-l="Does">Food storage. More granaries, more food you can bank.</td></tr>
+      <tr><td data-l="Chamber">Living halls</td><td data-l="Does">Population cap. Every hall adds room for more ants.</td></tr>
+      <tr><td data-l="Chamber">Barracks</td><td data-l="Does">Unlocks advanced soldier types and army upgrades.</td></tr>
+      <tr><td data-l="Chamber">Fungus garden</td><td data-l="Does">Late game. Turns leaf bits into steady food, slow but safe.</td></tr>
+      <tr><td data-l="Chamber">Midden</td><td data-l="Does">Waste pile. Skip it and sickness spreads through the nest.</td></tr>
+     </tbody>
+    </table></div>
+    <p class="cap">Chambers are dug by workers, not bought. You mark the shape, they dig it, and the dug soil piles up on the surface as mound walls.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="defense">
+ <div class="in">
+  <h2>Hive defenses: towers and traps</h2>
+  <p>Your army can't be everywhere. Defenses are dug and built by workers, cost food, and turn the hive into a fortress. Most of them use the terrain itself, so where you build matters.</p>
+  <p class="cap">The spitter tower, pit trap and resin wall are all working in the 3D battle scene at the top of the page.</p>
+  <div class="foes" style="margin-top:18px">
+   <div class="foe" style="--c:var(--honey)"><b>Spitter tower</b><span class="tag">tower</span><p>A hard soil turret on the mound. Garrison up to 3 acid gunners for extra range and cover. 80 food.</p></div>
+   <div class="foe" style="--c:var(--honey)"><b>Sentry post</b><span class="tag">tower</span><p>A lookout on a grass stalk or pebble. Wide vision, raises the alarm, pulls nearby guards in. 30 food.</p></div>
+   <div class="foe" style="--c:var(--soil)"><b>Pit trap</b><span class="tag">trap</span><p>A covered hole. Enemies fall in and are stuck for 6 seconds, easy prey for guards. Reusable. 25 food.</p></div>
+   <div class="foe" style="--c:var(--soil)"><b>Cave-in trap</b><span class="tag">trap</span><p>A weakened tunnel ceiling you trigger by hand. Crushes everything under it, but you lose the tunnel. 40 food.</p></div>
+   <div class="foe" style="--c:var(--water)"><b>Flood gate</b><span class="tag">trap</span><p>A clay plug holding back a puddle. Pop it to flush a tunnel full of invaders. One use until refilled by rain. 50 food.</p></div>
+   <div class="foe" style="--c:#d9a441"><b>Resin wall</b><span class="tag">wall</span><p>Sticky barrier that blocks or slows. Funnel enemies into a kill zone. Termites and sappers chew through it. 20 food.</p></div>
+   <div class="foe" style="--c:#9cf06a"><b>Decoy scent</b><span class="tag">trap</span><p>A fake food trail that lures raiding parties and wandering insects into your traps or a rival's nest. 15 food.</p></div>
+   <div class="foe" style="--c:var(--leaf)"><b>Gate chamber</b><span class="tag">wall</span><p>A narrow door a shieldhead can seal from inside. Opens for your ants, closes on alarm. 35 food.</p></div>
+  </div>
+  <p class="note" style="margin-top:16px">Balance rule: defenses are strong but fixed, and sappers, termites and flooding can bypass any of them. That stops games from turning into pure turtling.</p>
+ </div>
+</section>
+
+<section class="band alt" id="workers">
+ <div class="in two">
+  <div>
+   <h2>Workers run themselves</h2>
+   <p>You never click a worker. They follow simple rules, which makes the colony feel alive and keeps the RTS about the army.</p>
+   <ul>
+    <li><b>Explore and report:</b> a worker who finds food lays a scent trail home, and others follow it. Big finds draw crowds.</li>
+    <li><b>Priority dial:</b> four sliders set the split between foraging, digging, nursing and repairing.</li>
+    <li><b>Scent brush:</b> paint a green "go here" or red "stay away" trail on the map to steer them without micromanaging.</li>
+    <li><b>Danger sense:</b> workers flee from fights and raise an alarm that pulls nearby soldiers in.</li>
+    <li><b>Haulers:</b> after a battle, workers swarm in to carry corpses home as food.</li>
+   </ul>
+  </div>
+  <div><h3 style="margin-top:0">Why it works</h3><p>Hundreds of workers make the colony look alive on screen, but they never need clicks. The trail in the 3D scene above is a real scent trail: each worker heads out empty, and comes home carrying a crumb.</p><p>When a trail goes cold (food runs out), workers spread out and search again on their own.</p></div>
+ </div>
+</section>
+
+<section class="band" id="army">
+ <div class="in">
+  <h2>The army: nine ant types</h2>
+  <p>Each type has a clear job and a clear weakness, so the mix you raise is your strategy. Rival colonies can raise every one of these types too. All cost food and time from the queen; tougher types need a barracks.</p>
+  <div class="roster" id="roster"></div>
+ </div>
+</section>
+
+<section class="band alt" id="enemies">
+ <div class="in">
+  <h2>Enemies</h2>
+  <h3>Rival colonies: same ants, different colours</h3>
+  <p>Every colony, yours included, can raise all nine ant types. That keeps every match fair and readable: you already know what a red shieldhead or a violet gunner does. Colonies differ by colour and by one perk.</p>
+  <div class="foes" style="margin-bottom:22px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+   <div class="foe" style="--c:#8bcf4f"><img data-p="sq-black" width="480" height="300" alt="3D models: your soldier, shieldhead and gunner in black"><b>Your colony</b><span class="tag">black</span><p>Black ants with green rings. Perk is picked at the start: faster digging, a bigger nursery, or tougher soldiers.</p></div>
+   <div class="foe" style="--c:#e2513a"><img data-p="sq-red" width="480" height="300" alt="3D models: red soldier, shieldhead and gunner"><b>Red Harvesters</b><span class="tag">turtle</span><p>Granaries hold 50% more and shieldheads cost less. Hard to crack, weak to flooding and tunnel raids.</p></div>
+   <div class="foe" style="--c:#f5a623"><img data-p="sq-amber" width="480" height="300" alt="3D models: amber soldier, shieldhead and gunner"><b>Timber Carvers</b><span class="tag">ambush</span><p>Sappers dig twice as fast and can tunnel through wood. They spring out of hidden holes.</p></div>
+   <div class="foe" style="--c:#b27ae6"><img data-p="sq-violet" width="480" height="300" alt="3D models: violet soldier, shieldhead and gunner"><b>Marching Horde</b><span class="tag">swarm</span><p>No fixed nest: the queen moves with the army. Soldiers and guards hatch fast and cheap, in waves.</p></div>
+  </div>
+  <h3>Enemy AI: fair eyes, real challenge</h3>
+  <div class="two" style="margin-bottom:22px">
+   <div>
+    <ul>
+     <li><b>Same senses as you.</b> AI colonies live under the same fog. They only know what their ants have seen, smelled or heard, so a hidden tunnel stays hidden until they hear it or walk into it.</li>
+     <li><b>Your tricks work on them.</b> Decoy scent trails, quiet slow digging, ambushes from fogged ground and false attacks all fool the AI the same way they'd fool a person.</li>
+     <li><b>It plays smart instead of seeing everything.</b> The AI keeps a memory map of what it last saw, guesses where your nest and tunnels are, sends scouts to check, and listens for digging the same way you do.</li>
+     <li><b>Each colony has a personality:</b> Red Harvesters turtle and counter-attack, Timber Carvers tunnel and ambush, and the Marching Horde comes in waves.</li>
+    </ul>
+   </div>
+   <div>
+    <h3 style="margin-top:0">Difficulty and where cheating is allowed</h3>
+    <div class="scroll"><table class="stack">
+     <thead><tr><th>Level</th><th>What the AI gets</th></tr></thead>
+     <tbody>
+      <tr><td data-l="Level">Easy to Hard</td><td data-l="Gets">No cheats. Hard plays smarter: tighter build orders, faster reactions, squads that attack together.</td></tr>
+      <tr><td data-l="Level">Brutal</td><td data-l="Gets">Economy bonus only: about 25% more food per haul and faster hatching. Vision stays fair.</td></tr>
+      <tr><td data-l="Level">Nightmare</td><td data-l="Gets">Bigger economy bonus, plus every few minutes it gets a rough idea of where your queen is (an area, never your exact tunnels).</td></tr>
+     </tbody>
+    </table></div>
+    <p class="note" style="margin-top:12px">Recommendation: cheat with economy, not vision. Bonus food makes the AI tougher without breaking stealth, ambushes and fog, which are the heart of this game. Every cheat is listed on the difficulty screen so it never feels sneaky.</p>
+   </div>
+  </div>
+  <h3>Other insects</h3>
+  <div class="foes">
+   <div class="foe" style="--c:#5a6a7a"><img data-p="beetle" width="480" height="300" alt="3D model: Ground beetle"><b>Ground beetle</b><p>A walking tank. Shrugs off small ants; acid gunners strip its shell. Huge food drop.</p></div>
+   <div class="foe" style="--c:#8a6a4a"><img data-p="spider" width="480" height="300" alt="3D model: Wolf spider"><b>Wolf spider</b><p>Ambush mini-boss that hunts lone squads. Needs a full army and a plan.</p></div>
+   <div class="foe" style="--c:#e8c23a"><img data-p="wasp" width="480" height="300" alt="3D model: Wasp"><b>Wasp</b><p>Flies in, snatches ants, flies off. Only ranged units and tunnels stop it.</p></div>
+   <div class="foe" style="--c:#c2a068"><b>Antlion pit</b><p>A sand trap terrain hazard. Fill it with soil or lure enemies over it.</p></div>
+   <div class="foe" style="--c:#e0d6c0"><img data-p="termite" width="480" height="300" alt="3D model: Termites"><b>Termites</b><p>Rival diggers that chew through your wooden bridges and burst into tunnels.</p></div>
+   <div class="foe" style="--c:#c0605a"><img data-p="ladybug" width="480" height="300" alt="3D model: Ladybugs"><b>Ladybugs</b><p>Eat your farmed aphids. Guard the pasture or lose your honeydew.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="terrain">
+ <div class="in">
+  <h2>A world you can dig, flood and climb</h2>
+  <p class="lede" style="max-width:none">Every map is a giant glass antarium. The glass walls and floor can't be broken, so the edges of the map are clear and fixed. Inside, every bit of ground can be dug, moved and rebuilt.</p>
+  <div class="stage short" id="stage2"><canvas aria-label="Live 3D cutaway of the nest underground"></canvas><div class="lbls"></div><div class="hint" style="top:12px">Drag to tilt</div><div class="ctr"><button data-view="surface" aria-pressed="false">Surface</button><button data-view="both" aria-pressed="true">Both</button><button data-view="under" aria-pressed="false">Underground</button></div></div>
+  <p class="cap">Live 3D view through the antarium glass. Ants move on the surface and through the tunnels at the same time, the queen sits in the royal chamber, and red sappers dig toward your granary. On the right, a channel dug from the puddle floods a rival chamber from the bottom up while the puddle shrinks. The buttons show the three ways to look at it.</p>
+  <div class="two" style="margin-top:22px">
+   <div>
+    <h3>The antarium</h3>
+    <ul>
+     <li><b>Glass walls and floor:</b> indestructible. You can dig down to the glass floor but no further, and you can never tunnel out of the map.</li>
+     <li><b>Looking through the glass:</b> tilt the camera toward any wall to see the cross-section of soil and tunnels behind it, like a real ant farm.</li>
+     <li><b>Map variety:</b> long tanks, deep tanks, and linked tanks joined by clear tubes. The tubes are natural choke points worth fighting over.</li>
+    </ul>
+    <h3>Every grain goes somewhere</h3>
+    <ul>
+     <li>Digging turns soil into pellets. Workers carry each one out and drop it somewhere. Nothing disappears.</li>
+     <li>By default it piles up at the nest entrance, so your mound grows as your nest grows. That gives high ground, but it also shows the enemy where you are.</li>
+     <li>Paint a drop zone to use the soil: build walls and ramps, dam a puddle, fill an enemy tunnel or pit, or plug a flood route.</li>
+     <li>Cave-ins move soil too: the ground drops into the tunnel below and leaves a crater above.</li>
+     <li>Haul distance takes worker time, so a deep nest slows digging. That keeps sprawling nests in check.</li>
+    </ul>
+    <h3>Ground types</h3>
+    <ul>
+     <li><b>Topsoil:</b> fast to dig, holds shape.</li>
+     <li><b>Sand:</b> fastest, but long tunnels cave in unless braced.</li>
+     <li><b>Clay:</b> slow to dig, waterproof. Line your queen's chamber with it.</li>
+     <li><b>Roots:</b> can't be dug, but ants climb them as highways.</li>
+     <li><b>Rock and pebbles:</b> solid. On the surface they give high ground.</li>
+     <li><b>Glass:</b> the walls and floor of the antarium. Nothing gets through.</li>
+    </ul>
+    <h3>Water flows</h3>
+    <ul>
+     <li><b>Water is a real amount, like soil.</b> Each moment it moves down first, then sideways to lower spots. A pond is just water resting in a dip.</li>
+     <li><b>Dig into a pond</b> and it pours into the tunnel, runs to the lowest point and fills dead ends and chambers from the bottom up. The pond drops by the same amount, so a puddle half-fills a tunnel and a big pond floods a nest. The underground scene shows this live.</li>
+     <li><b>Ants in water:</b> shallow water slows them; deep water makes them float and drift. Larvae and food in a flooded chamber are lost after a few seconds. Workers bail water out slowly on their own.</li>
+     <li><b>Use it:</b> cut a channel into an enemy nest, build a soil dam and break it later, or drain a pond to open a path across.</li>
+     <li><b>Stop it:</b> clay walls hold water back, and a shieldhead or soil plug seals a tunnel.</li>
+     <li><b>Soil soaks it up:</b> sand drains fast, clay holds water, and wet ground goes soft and caves in more easily. Rain adds water, sun dries it, and the glass tank keeps it all inside the map.</li>
+     <li>Puddles block walking on the surface. Cross with a twig or leaf bridge, a living bridge of ants, or dig under. Dig too deep and you hit the water table.</li>
+    </ul>
+   </div>
+   <div>
+    <h3>Strategy it creates</h3>
+    <ul>
+     <li><b>Undermine:</b> sappers hollow out ground under an enemy army, then collapse it.</li>
+     <li><b>Flood attack:</b> dig a channel from a puddle into a rival's tunnels.</li>
+     <li><b>Back door:</b> tunnel straight into an enemy nursery while their army is out.</li>
+     <li><b>Choke points:</b> one shieldhead in a tunnel mouth holds off a swarm.</li>
+     <li><b>High ground:</b> gunners on a pebble or grass stalk get range and vision.</li>
+     <li><b>Moving bridges:</b> knock a twig into a puddle to open a new path, or chew one away to cut a path off.</li>
+    </ul>
+    <p class="note">Every change is permanent for the match. A map at minute 30 looks nothing like minute 1.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="look">
+ <div class="in">
+  <h2>Art direction: stylized and readable</h2>
+  <p class="lede">Not realistic. Think of a polished animated film about bugs: chunky, characterful shapes, clean colors and soft light. The rule above all others is that you can always tell your ants, enemy ants and other insects apart at a glance, at any zoom.</p>
+  <div class="lineup" id="lineup" style="margin-top:16px"><img alt="3D lineup of the cast: your ant, three rival colony ants, a termite, a ladybug, a ground beetle, a wasp and a wolf spider"><div class="names"></div></div>
+  <p class="cap">The cast in 3D, at true scale to each other. The same soldier in each colony colour: black is yours, rivals are red, amber and violet. Other insects keep their own strong colours.</p>
+  <div class="two" style="margin-top:22px">
+   <div>
+    <h3>Seeing surface and underground together</h3>
+    <ul>
+     <li><b>X-ray (hold X):</b> the ground turns see-through and the tunnels, chambers and ants under it glow through. Nothing changes on the surface, so you never lose track of the fight. Try X-ray underground on the top scene.</li>
+     <li><b>Glass side view:</b> turn the camera toward any antarium wall to see a full cross-section, surface on top and tunnels below, like the second scene.</li>
+     <li><b>Slice view (Tab):</b> a cut through the map that you slide back and forth with the mouse wheel or a slider. Everything in front of the cut is hidden, so the cut face shows the soil layers, tunnels and chambers along that line, with the surface still in view behind. Try <b>Slice view</b> on the top scene and drag the slider.</li>
+     <li><b>Nest window:</b> a small picture-in-picture of your nest pops up when something happens underground, such as a breach or a flood. Click it to jump there.</li>
+    </ul>
+   </div>
+   <div>
+    <h3>Unknown areas: fog of war underground</h3>
+    <ul>
+     <li><b>You only see what your colony knows.</b> Soil your ants have dug through or walked near is mapped. Everything else stays dark and hatched in X-ray and in slices, so a slice never gives away enemy tunnels for free.</li>
+     <li><b>Antennae sense a little way into the soil,</b> about two body lengths. Scouts sense further, and a scout that stands still can use <b>Listen</b> to sense twice as far.</li>
+     <li><b>You hear digging before you see it.</b> Enemy digging inside the fog shows up as red vibration pings: you know roughly where, but not the exact tunnel.</li>
+     <li><b>The surface has fog too:</b> places no ant has seen lately are dimmed, and scent trails show where your workers have been.</li>
+     <li>Areas you mapped earlier stay drawn but go grey and stop updating until an ant comes back.</li>
+    </ul>
+    <h3>Why this works</h3>
+    <p>X-ray is the everyday tool: one key, and you never leave the battle. The slice view and the glass side view are for planning. Fog keeps it fair, because seeing through the ground only shows what your colony has found. Because the whole map sits in a glass tank, seeing underground feels natural in this world instead of feeling like a menu.</p>
+   </div>
+  </div>
+  <div class="two" style="margin-top:22px">
+   <div>
+    <h3>Shapes and style</h3>
+    <ul>
+     <li><b>Chunky proportions:</b> bigger heads, thicker legs and rounder abdomens than real ants. Each type gets one exaggerated feature you can spot from far away: the shieldhead's plate, the gunner's big abdomen, the leaper's long jaws.</li>
+     <li><b>Real-time 3D, stylized:</b> smooth, glossy models with soft sun shadows and sky reflections. The mockups on this page run live in 3D; the final game would add hand-painted textures, outlines and soft depth of field.</li>
+     <li><b>Expressive animation:</b> antennae twitch, soldiers rear up before attacking, workers wobble under heavy crumbs. Personality carries readability.</li>
+     <li><b>Insects as characters:</b> the beetle is a lumbering tank, the spider is all long legs and glinting eyes, the wasp has a bold stripe pattern and a buzz trail.</li>
+    </ul>
+   </div>
+   <div>
+    <h3>Readability rules</h3>
+    <ul>
+     <li><b>Calm ground, loud units:</b> soil, grass and rocks use muted, warm tones. Units use saturated colors so they always stand out.</li>
+     <li><b>Team color on the abdomen</b> plus a colored ring under every unit. Yours: black ants with green. Rivals: red, amber, violet.</li>
+     <li><b>Zoomed out, units become icons:</b> squads merge into a clean badge with a type symbol and a count, so the big picture stays readable.</li>
+     <li><b>Health and status</b> only show when hurt or selected, to keep the screen clean.</li>
+     <li><b>Underground lighting:</b> warm glowing chambers against dark soil, like a cutaway ant farm.</li>
+     <li><b>Camera:</b> a 55 to 65 degree tilt you can rotate and zoom, from the whole antarium to a macro close-up. Try the Overview, Battle and Close-up buttons on the top scene.</li>
+    </ul>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="controls">
+ <div class="in">
+  <h2>Controlling the hive and the army</h2>
+  <p class="lede" style="max-width:none">You give orders as plans, not clicks on single ants. Workers carry out every plan you draw. Soldiers move in squads of 6. Press <b>Plan mode</b> on the top scene to see a live mockup.</p>
+  <div class="two" style="margin-top:10px">
+   <div>
+    <h3>Plan mode (Space)</h3>
+    <p>One key opens a planning layer over the map. Time slows to a quarter speed (it pauses fully in single player), X-ray turns on, and a tool palette appears. Everything you draw shows up as a blue ghost until workers build it.</p>
+    <h3>Planning the hive</h3>
+    <ul>
+     <li><b>Chamber stamps:</b> drag a granary, nursery, hall or barracks shape into the ground. It shows its size, the soil it will produce and the dig time.</li>
+     <li><b>Tunnel tool:</b> click points to draw a tunnel. It snaps to chambers and warns you near water or weak sand.</li>
+     <li><b>Dig and fill brushes:</b> paint any shape to dig out, or paint where to pile soil back in.</li>
+     <li><b>Drop zones:</b> say where the dug soil goes. Draw a line and the soil becomes a wall, ramp or dam along it.</li>
+     <li><b>Job order:</b> jobs are numbered 1, 2, 3. Workers do them in order, and you can drag to reorder. The worker sliders decide how many workers dig.</li>
+     <li><b>Templates:</b> save a nest layout you like and stamp it again next match.</li>
+    </ul>
+    <h3>Planning defenses</h3>
+    <ul>
+     <li>Place towers, traps, resin walls and gates as ghosts. They show their range and the area they cover, and they get built when food and workers are free.</li>
+     <li><b>Defense zones:</b> paint an area as guarded. Idle soldiers in that area hold it automatically.</li>
+    </ul>
+   </div>
+   <div>
+    <h3>Squads of 6: yes, with one change</h3>
+    <p>Grouping the army into squads is the right call. It keeps the controls simple, makes the screen readable and lets thousands of ants fight without hundreds of clicks. Here is how it works:</p>
+    <ul>
+     <li><b>A squad is 6 ants of one type.</b> The queen hatches them as one clutch, and the squad gets one card, one health bar and one icon when zoomed out.</li>
+     <li><b>Big types come in 3s:</b> shieldheads and honeypots are large, so their squads are 3. Scouts come in pairs.</li>
+     <li><b>Auto-reinforce:</b> squads that lose ants get topped up from the nursery when they pass the nest.</li>
+     <li><b>Warbands:</b> put up to 4 squads under one hotkey, for example 2 soldier squads, 1 gunner squad and 1 shieldhead squad. They move together and keep formation: the tanks go in front and the gunners stay behind.</li>
+     <li><b>Formation and stance:</b> line, wedge or ring; aggressive, hold, or retreat when hurt.</li>
+    </ul>
+    <p class="note">Why not single ants: past about 60 ants, picking ants one at a time gets slow and messy. Squads keep each order down to one click whether you have 30 ants or 600.</p>
+    <h3>Planning army moves</h3>
+    <ul>
+     <li><b>Waypoints:</b> hold Shift and click to chain moves. Each waypoint can carry an order: attack, hold, dig through or climb.</li>
+     <li><b>Battle plans:</b> in Plan mode, draw an arrow for each squad, then press <b>Go</b> so they all start together. In the mockup, Squad A crosses the twig while Squad B flanks around the puddle.</li>
+     <li><b>Tunnel routes:</b> squads use your tunnels automatically if that's faster, and pop out of the nearest exit.</li>
+     <li><b>Rally scent:</b> new squads walk to a rally point you paint on the map.</li>
+    </ul>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="ui">
+ <div class="in two">
+  <div>
+   <h2>UI layout</h2>
+   <p>The screen in the top mockup follows this layout. Everything you need for the economy sits on one bar so the eyes stay on the army.</p>
+   <ul>
+    <li><b>Top bar:</b> food stored and its trend, ants by type, population cap, match clock.</li>
+    <li><b>Soil marker:</b> a small counter of loose soil waiting to be dropped, so you know when to paint a drop zone.</li>
+    <li><b>Left edge:</b> worker priority sliders and the scent brush.</li>
+    <li><b>Bottom left:</b> minimap with a surface and underground toggle.</li>
+    <li><b>Bottom middle:</b> selected squads as cards, one health bar per squad, and their abilities.</li>
+    <li><b>Bottom right:</b> the queen's panel: egg queue, larvae in the nursery, hatch timers.</li>
+    <li><b>Right edge:</b> alerts like "Wasp spotted" or "Tunnel breach in nursery". Click to jump there.</li>
+   </ul>
+  </div>
+  <div>
+   <h3 style="margin-top:0">Controls</h3>
+   <div class="scroll"><table>
+    <thead><tr><th>Action</th><th>Input</th></tr></thead>
+    <tbody>
+     <tr><td>Select, move, attack</td><td>Left click, right click, A then click</td></tr>
+     <tr><td>Warbands (groups of squads)</td><td>Ctrl plus 1 to 9</td></tr>
+     <tr><td>Plan mode</td><td>Space</td></tr>
+     <tr><td>Queue waypoints</td><td>Shift plus click</td></tr>
+     <tr><td>X-ray underground</td><td>Hold X</td></tr>
+     <tr><td>Slice view</td><td>Tab, then mouse wheel to move the cut</td></tr>
+     <tr><td>Listen (scouts)</td><td>L</td></tr>
+     <tr><td>Dig order</td><td>D then drag a shape</td></tr>
+     <tr><td>Scent brush</td><td>S then paint</td></tr>
+     <tr><td>Queen panel</td><td>Q</td></tr>
+     <tr><td>Build tower or trap</td><td>B then place</td></tr>
+     <tr><td>Rotate and zoom</td><td>Middle mouse, scroll wheel</td></tr>
+    </tbody>
+   </table></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="roadmap">
+ <div class="in">
+  <h2>Roadmap and tech</h2>
+  <div class="two">
+   <div class="road">
+    <div class="ph"><div><h3>Prototype</h3><div class="t">6 to 8 weeks</div></div><ul><li>Grey boxes: dig into a voxel ground inside a glass tank, soil hauled to heaps, 1,000 ants moving, one soldier type.</li><li>Goal: prove digging and swarming are fun.</li></ul></div>
+    <div class="ph"><div><h3>Vertical slice</h3><div class="t">3 to 4 months</div></div><ul><li>One antarium map, queen and food economy, 4 ant types, one rival AI, beetle, rain, X-ray view.</li><li>First real art pass on ants and the surface.</li></ul></div>
+    <div class="ph"><div><h3>Alpha</h3><div class="t">4 to 6 months</div></div><ul><li>All 9 types for every colony, 3 rival perks, all insects, every chamber.</li><li>Tutorial campaign, underground view polish, sound.</li></ul></div>
+    <div class="ph"><div><h3>Beta</h3><div class="t">3 to 4 months</div></div><ul><li>Skirmish AI that plays under the same fog, difficulty levels with listed economy cheats, balance, 10,000 ants on screen.</li><li>Optional 1v1 online multiplayer.</li></ul></div>
+    <div class="ph"><div><h3>Early access</h3><div class="t">then updates</div></div><ul><li>Release on PC, add maps, factions and a map editor from feedback.</li></ul></div>
+   </div>
+   <div>
+    <h3 style="margin-top:0">Suggested tech</h3>
+    <ul>
+     <li><b>Engine:</b> Unity with its ECS (entities) system is the pick: it is built for thousands of small units. Unreal with a voxel plugin is the choice if top-end graphics matter more than ant count. Godot works for a small team but needs more custom work for the swarm.</li>
+     <li><b>Terrain:</b> voxel grid with smooth meshing (marching cubes) in chunks, rebuilt on the GPU when dug. Each voxel stores its material and wetness. Soil is conserved: digging removes voxels into carried pellets, dropping adds them back, and loose piles settle into natural slopes. The glass box is simply voxels that can never change.</li>
+     <li><b>X-ray:</b> render the terrain with a see-through shader and draw tunnel interiors and units underneath with a glow outline.</li>
+     <li><b>Pathing:</b> flow fields shared by whole squads instead of one path per ant. Rebuild only the chunk that changed.</li>
+     <li><b>Scent:</b> a low-res grid layered on the map that workers read and write. Cheap and it looks great as a glowing overlay.</li>
+     <li><b>Water:</b> a water amount stored on each soil voxel, moved each tick down then sideways (a cellular flow sim), conserved like soil. The 3D water surface is drawn over it. Cheap enough for the whole tank.</li>
+     <li><b>Multiplayer, if wanted:</b> plan for lockstep from day one, because adding it later is painful.</li>
+    </ul>
+    <h3>Questions for you</h3>
+    <ul>
+     <li>Single player only, or multiplayer too?</li>
+     <li>How big a swarm: hundreds of ants or thousands?</li>
+     <li>Is "Undersoil" a keeper, or a placeholder name?</li>
+    </ul>
+   </div>
+  </div>
+ </div>
+</section>
+<footer class="band alt"><div class="in">Draft 1, December 2026. All names, factions and art here are original placeholders for discussion. Mockups are illustrations, not final art.</div></footer>
+
+<script>
+{
+// ===== Loop diagram =====
+const LP=document.getElementById('loopfig');
+const st=[['Forage','workers find food','#8bcf4f'],['Store','granaries fill','#f5a623'],['Breed','queen lays, larvae grow','#f2e6cf'],['Fight','army takes ground','#e2513a'],['Expand','dig chambers, new nest','#4fb3e0']];
+let l=`<circle cx="280" cy="230" r="158" fill="none" stroke="#4a3725" stroke-width="18"/><circle class="trail" cx="280" cy="230" r="158" fill="none" stroke="#f5a623" stroke-width="4" stroke-dasharray="6 18"/>`;
+l+=`<text x="280" y="222" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="34" fill="#f4eadb">Food</text><text x="280" y="250" text-anchor="middle" font-family="Barlow" font-size="15" fill="#c9b79f">and ants by type</text>`;
+st.forEach(([n,d,c],i)=>{const a=-Math.PI/2+i*2*Math.PI/5,x=280+Math.cos(a)*158,y=230+Math.sin(a)*158;l+=`<circle cx="${x}" cy="${y}" r="48" fill="#2d2014" stroke="${c}" stroke-width="4"/><text x="${x}" y="${y+7}" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="22" fill="#f4eadb">${n}</text>`;const tx=x+Math.cos(a)*0+(Math.cos(a)>.3?0:Math.cos(a)<-.3?0:0),ty=y+(Math.sin(a)<-.5?-58:64);l+=`<text x="${tx}" y="${ty}" text-anchor="middle" font-family="Barlow" font-size="14.5" fill="#c9b79f" style="paint-order:stroke;stroke:#1a120c;stroke-width:4px">${d}</text>`});
+LP.setAttribute('viewBox','0 -40 560 520');LP.innerHTML=l;
+const K=["scout","guard","soldier","shield","gunner","leaper","sapper","bridger","honeypot"];
+// ===== Roster =====
+const U=[
+['Scout','Eyes and trails','Fast, cheap, wide vision. Marks enemies and lays scent trails for the army.',{l:1.3,g:.7,h:.9},[1,1,5,1],'Finding food, spotting ambushes','Everything in a fight','10 food'],
+['Guard','Light melee','Cheap and quick to hatch. Guards the nest and swarms big targets by numbers.',{h:1.1,m:.8},[2,2,3,2],'Scouts, raiders, wasps on the ground','Soldiers, acid gunners','20 food'],
+['Soldier','Main fighter','Big head and crushing jaws. The core of every army: tough, hits hard and holds a line in the open.',{h:1.55,m:1.35,g:1.1},[3,4,2,1],'Guards, leapers, beetles in a group','Acid gunners from range, shieldheads in tunnels','35 food'],
+['Shieldhead','Tank and door','Huge flat head. Plugs a tunnel mouth so nothing gets past. Slow.',{h:1.8,m:1.2,g:1.1},[5,2,1,1],'Swarms in tunnels, rushes','Sappers digging around it, gunners','60 food'],
+['Acid Gunner','Ranged damage','Sprays acid in an arc. Melts swarms and strips beetle shells. Loves high ground.',{g:1.5,h:.9},[1,4,2,4],'Swarms, beetles, wasps','Leapers that close the gap','45 food'],
+['Leaper','Assassin','Snap-jaw jumper. Leaps over gaps and lands on back-line gunners.',{h:1.2,m:1.8,l:1.2},[2,4,4,1],'Gunners, medics, the queen on a raid','Shieldheads, guards in a group','50 food'],
+['Sapper','Digger and saboteur','Digs five times faster than workers. Undermines ground to cause cave-ins.',{h:1.3,g:1.1,l:.9,m:.6},[3,2,2,3],'Nests, buildings, armies on soft ground','Anything in open combat','55 food'],
+['Bridger','Living bridge','Links up with others to bridge puddles or gaps, or form a raft. Long legs for climbing.',{l:1.5,g:.9},[2,1,3,1],'Water and gaps, surprise routes','Being caught mid-bridge','35 food'],
+['Honeypot','Medic and supply','A swollen food tank. Heals and feeds nearby ants so the army can fight far from home.',{g:2,h:.8},[3,0,1,3],'Long fights, deep raids','Leapers, wasps','70 food']
+];
+const RO=document.getElementById('roster'),SC=['Armor','Damage','Speed','Utility'];
+RO.innerHTML=U.map(([n,r,d,o,stv,good,bad,cost],i)=>`<div class="card"><div class="art"><img data-p="${K[i]}" width="480" height="300" alt="3D model: ${n}"></div><div class="bd"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><h3>${n}</h3><span class="cost">${cost}</span></div><div class="role">${r}</div><p>${d}</p><div class="st">${SC.map((k,j)=>`<span>${k}</span><div class="bar"><i style="width:${stv[j]*20}%"></i></div>`).join('')}</div><div class="vs"><b>Strong vs</b> ${good}<br><em>Weak vs</em> ${bad}</div></div></div>`).join('');
+
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="game3d.js"></script>
+</body>
+</html>
