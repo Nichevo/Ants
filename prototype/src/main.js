@@ -1,7 +1,7 @@
 // Scene, camera, input and HUD for the Undersoil prototype.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Game, TYPES, ROOMS } from './game.js';
+import { Game, TYPES, ROOMS, STRONG, WEAK } from './game.js';
 import { EnemyAI } from './ai.js';
 import { W, D, H, CS, diggable, buildChunk, buildWater, buildTunnels } from './world.js';
 import { nearestWalkable } from './path.js';
@@ -61,7 +61,7 @@ function newGame() {
   if (ants) for (const o of [...scene.children]) if (o.isInstancedMesh || o === ants.dropRing || ants.plants.includes(o)) scene.remove(o);
   game = new Game(7 + Math.floor(Math.random() * 1000));
   const diff = $('diff').value;
-  ai = new EnemyAI(game, 1, diff === 'easy' ? { bonus: 0, firstAttack: 300, raidSize: 10, armyEvery: 28, maxWorkers: 10, waveGrowth: 6, maxArmy: 30, maxTowers: 1, extraRooms: false } : diff === 'hard' ? { bonus: 1, firstAttack: 120, raidSize: 12, armyEvery: 0, maxWorkers: 16, maxArmy: 999 } : {});
+  ai = new EnemyAI(game, 1, diff === 'easy' ? { bonus: 0, firstAttack: 300, raidSize: 10, armyEvery: 28, maxWorkers: 10, waveGrowth: 6, maxArmy: 30, maxTowers: 1, extraRooms: false, harass: false } : diff === 'hard' ? { bonus: 1, firstAttack: 120, raidSize: 12, armyEvery: 0, maxWorkers: 16, maxArmy: 999 } : {});
   ants = new AntRenderer(scene); ants.setXray(xray);
   game.world.slice = sliceOn ? sliceZ : null; game.world.fogOn = fog; for (const k in bands) delete bands[k]; drawBands(); setPlan(false);
   sel.clear(); $('over').style.display = 'none'; setLevel(game.colonies[0].nest.royal[1]);
@@ -430,7 +430,7 @@ $('bUndo').onclick = () => undo();
 function updateSel() {
   const s = [...sel].filter(q => q.units.length); sel = new Set(s);
   if (!s.length) { $('selinfo').innerHTML = '<i>No squad selected. Click or drag-box your soldiers.</i>'; return; }
-  $('selinfo').innerHTML = s.map(q => { const hp = q.units.reduce((a, u) => a + u.hp, 0), mx = q.units.reduce((a, u) => a + u.max, 0); return `<div class="sq"><b>${TYPES[q.type].label.replace(' squad', '')}</b> ${q.units.length}/${TYPES[q.type].squad}<span class="bar"><i style="width:${100 * hp / mx}%"></i></span></div>`; }).join('');
+  $('selinfo').innerHTML = s.map(q => { const hp = q.units.reduce((a, u) => a + u.hp, 0), mx = q.units.reduce((a, u) => a + u.max, 0); return `<div class="sq" title="Strong vs ${STRONG[q.type] || '-'}; weak vs ${WEAK[q.type] || '-'}"><b>${TYPES[q.type].label.replace(' squad', '').replace(' pair', '')}</b> ${q.units.length}/${TYPES[q.type].squad}<span class="bar"><i style="width:${100 * hp / mx}%"></i></span></div>`; }).join('') + (() => { const t = [...new Set(s.map(q => q.type))]; return '<div class="hint">' + t.map(k => `<b>${TYPES[k].label.split(' ')[0]}</b>: strong vs ${STRONG[k] || '-'}, weak vs ${WEAK[k] || '-'}`).join('<br>') + '</div>'; })();
 }
 
 // ---- queen HP bars ----
@@ -510,7 +510,7 @@ function hud() {
   $('foes').textContent = foes.filter(u => u.team === 1 && u.squad && !hiddenFn(u)).length; $('bugs').textContent = foes.filter(u => u.team === 2 && !hiddenFn(u)).length;
   const t = Math.floor(game.time); $('clock').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
   $('queue').innerHTML = c.queue.map((q, i) => `<span class="egg" title="${TYPES[q.type].label}">${q.type[0].toUpperCase()}${i === 0 ? `<i style="height:${100 * q.t / q.total}%"></i>` : ''}</span>`).join('') || '<i>No eggs. Spend food to hatch.</i>';
-  document.querySelectorAll('[data-hatch]').forEach(b => { const why = game.hatchBlock(0, b.dataset.hatch); b.disabled = !!why && !why.startsWith('The queen'); b.title = why || ''; });
+  document.querySelectorAll('[data-hatch]').forEach(b => { const why = game.hatchBlock(0, b.dataset.hatch); b.disabled = !!why && !why.startsWith('The queen'); b.title = why || b.dataset.tip || ''; });
   drawRooms();
   $('log').innerHTML = game.log.filter(l => game.time - l.t < 12).map(l => `<div>${l.msg}</div>`).join('');
   updateSel();

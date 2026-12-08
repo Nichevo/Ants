@@ -94,12 +94,15 @@ export class World {
       if (Math.hypot((x - 48) / 9, (z - 34) / 6.5) >= 1) continue;
       for (let y = this.surf[x + W * z]; y < 19; y++) { const i = this.idx(x, y, z); if (this.vox[i] === AIR) { this.water[i] = 1; this.wActive.add(i); } }
     }
+    // a blurred copy of the ground height, used to paint smooth soil layers
+    this.surfS = new Float32Array(W * D);
+    for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) { let t = 0, n = 0; for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) { const X = x + dx, Z = z + dz; if (X >= 0 && Z >= 0 && X < W && Z < D) { t += this.surf[X + W * Z]; n++; } } this.surfS[x + W * z] = t / n; }
     // food piles (crumbs)
     [[30, 12], [24, 50], [66, 52], [72, 12], [48, 6], [48, 58], [18, 30], [78, 34]].forEach(([x, z]) => {
       const y = this.top(x, z) + 1; this.food.push({ x, y, z, amount: 30 });
     });
     // aphid plants: honeydew regrows, so these are a steady (contested) food source
-    [[34, 44], [62, 22]].forEach(([x, z]) => { const y = this.top(x, z) + 1; this.food.push({ x, y, z, amount: 6, aphid: true, max: 8 }); });
+    [[34, 44], [62, 22]].forEach(([x, z]) => { const y = this.top(x, z) + 1; this.food.push({ x, y, z, amount: 6, aphid: true, max: 10, owner: null }); });
   }
   // Carve a sphere of air (used for the starting nests).
   carve(cx, cy, cz, rad, minY = -99) {
@@ -216,101 +219,133 @@ const FACES = [
 const tmpC = new THREE.Color(), TUNNEL = new THREE.Color(0xffc58a);
 function hash(x, y, z) { let h = x * 374761393 + y * 668265263 + z * 2147483647; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) & 1023) / 1023; }
 
+// Smooth meshing (surface nets): one vertex per cube of 8 neighbouring cell centres, placed at the
+// average of the crossings on its edges, then relaxed. The game still runs on cells underneath.
+function nets(sample, x0, x1, y0, y1, z0, z1, colorAt) {
+  // sample(x,y,z) -> 1 solid / 0 empty, for cell centres; cube (x,y,z) spans centres x..x+1 etc.
+  const pos = [], nor = [], col = [], ind = [], vid = new Map();
+  const PX = x1 - x0 + 3, PY = y1 - y0 + 3, PZ = z1 - z0 + 3;
+  const S = new Uint8Array(PX * PY * PZ);
+  const si = (x, y, z) => (x - x0 + 1) + PX * ((y - y0 + 1) + PY * (z - z0 + 1));
+  for (let z = z0 - 1; z <= z1 + 1; z++) for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) S[si(x, y, z)] = sample(x, y, z);
+  const g = (x, y, z) => S[si(x, y, z)];
+  const vert = (x, y, z) => {
+    const key = x + ',' + y + ',' + z; let v = vid.get(key); if (v !== undefined) return v;
+    // average of edge midpoints where solid meets empty
+    let sx = 0, sy = 0, sz = 0, n = 0, gx = 0, gy = 0, gz = 0;
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+      if (g(x, y + a, z + b) !== g(x + 1, y + a, z + b)) { sx += .5; sy += a; sz += b; n++; }
+      if (g(x + a, y, z + b) !== g(x + a, y + 1, z + b)) { sx += a; sy += .5; sz += b; n++; }
+      if (g(x + a, y + b, z) !== g(x + a, y + b, z + 1)) { sx += a; sy += b; sz += .5; n++; }
+      gx += g(x + 1, y + a, z + b) - g(x, y + a, z + b); gy += g(x + a, y + 1, z + b) - g(x + a, y, z + b); gz += g(x + a, y + b, z + 1) - g(x + a, y + b, z);
+    }
+    if (!n) { sx = sy = sz = .5; n = 1; }
+    const px = x + .5 + sx / n, py = y + .5 + sy / n, pz = z + .5 + sz / n;
+    let l = Math.hypot(gx, gy, gz); if (l < 1e-6) { gx = 0; gy = -1; gz = 0; l = 1; }
+    v = pos.length / 3; pos.push(px, py, pz); nor.push(-gx / l, -gy / l, -gz / l);
+    const c = colorAt(x, y, z, -gx / l, -gy / l, -gz / l); col.push(c.r, c.g, c.b);
+    vid.set(key, v); return v;
+  };
+  const quad = (a, b, c, d, flip) => { if (flip) ind.push(a, c, b, a, d, c); else ind.push(a, b, c, a, c, d); };
+  for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const s0 = g(x, y, z);
+    if (s0 !== g(x + 1, y, z)) quad(vert(x, y - 1, z - 1), vert(x, y, z - 1), vert(x, y, z), vert(x, y - 1, z), !s0);
+    if (s0 !== g(x, y + 1, z)) quad(vert(x - 1, y, z - 1), vert(x - 1, y, z), vert(x, y, z), vert(x, y, z - 1), !s0);
+    if (s0 !== g(x, y, z + 1)) quad(vert(x - 1, y - 1, z), vert(x, y - 1, z), vert(x, y, z), vert(x - 1, y, z), !s0);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(ind);
+  return { geo, pos, nor, col, ind };
+}
+
 export function buildChunk(world, cx, cy, cz) {
-  const pos = [], nor = [], col = [], ind = [];
   const base = {}; for (const k in BASE) base[k] = new THREE.Color(BASE[k]);
-  const grass = new THREE.Color(GRASS);
-  // little grass tufts: 3 thin blades as pyramids on top faces of surface soil
-  const tuft = (x, y, z, sh) => {
+  const grass = new THREE.Color(GRASS), c = new THREE.Color();
+  const x0 = cx * CS - (cx === 0 ? 1 : 0), x1 = Math.min(W, cx * CS + CS) - 1;
+  const y0 = cy * CS - (cy === 0 ? 1 : 0), y1 = Math.min(H, cy * CS + CS) - 1;
+  const z0 = cz * CS - (cz === 0 ? 1 : 0), z1 = Math.min(D, cz * CS + CS) - 1;
+  const sample = (x, y, z) => (x < 0 || z < 0 || x >= W || z >= D || y >= H) ? 0 : world.shown(x, Math.max(0, y), z) ? 1 : 0;
+  const colorAt = (x, y, z, nx, ny, nz) => {
+    // material from the solid cells of this cube; grass on top of surface soil
+    let m = 0, top = false, deep = true, cut = false;
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let d = 0; d < 2; d++) {
+      const X = x + a, Y = y + b, Z = z + d; if (!world.inb(X, Y, Z) || !sample(X, Y, Z)) continue;
+      const mm = world.unknown(X, Y, Z) ? CLAY : world.vox[world.idx(X, Y, Z)];
+      if (!m || mm === TOP || (mm === DUMP && m !== TOP)) m = mm;
+      if (mm === TOP && !world.solid(X, Y + 1, Z) && Y >= world.surf[X + W * Z] - 1) top = true;
+      if (Y >= world.surf[X + W * Z] - 1) deep = false;
+      if (world.slice !== null && Z === world.slice) cut = true;
+    }
+    if (!m) m = SAND;
+    if (top && ny > .35) c.copy(grass);
+    else if (m === ROCK || m === DUMP) c.copy(base[m]);
+    else {
+      // soil strata as smooth bands by depth (wavy), so cut faces read as layers, not pixels
+      const X = Math.max(0, Math.min(W - 1, x + 1)), Z = Math.max(0, Math.min(D - 1, z + 1));
+      const d = world.surfS[X + W * Z] - (y + 1) + .9 * Math.sin(x * .31 + z * .17) + .5 * Math.sin(x * .9 - y * .4);
+      const st = (a, b, t) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+      c.copy(base[TOP]).lerp(base[SAND], st(2, 4, d)).lerp(base[CLAY], st(7.5, 10, d));
+    }
+    let sh = 0.95 + 0.05 * Math.sin(x * .7 + z * .45) * Math.cos(y * .6 - z * .3);
+    if (cut && nz > .6) sh *= .62;                  // the cut face of the slice reads darker, so holes pop
+    else if (deep && !cut) { c.lerp(TUNNEL, .3); sh *= 1.05; }  // tunnel walls get a warm tint
+    return c.multiplyScalar(sh);
+  };
+  const { geo, pos, nor, col, ind } = nets(sample, x0, x1, y0, y1, z0, z1, colorAt);
+  // grass tufts on flat surface soil (owned cells only)
+  const tuft = (x, y, z) => {
     for (let k = 0; k < 3; k++) {
       const hx = x + .2 + hash(x + k, z, 7) * .6, hz = z + .2 + hash(z, x + k, 9) * .6, ht = .45 + hash(x, z, k) * .6, r = .09;
       const tx = hx + (hash(k, x, z) - .5) * .4, tz = hz + (hash(z, k, x) - .5) * .4;
-      const base = [[hx - r, y, hz - r], [hx + r, y, hz - r], [hx, y, hz + r]], tip = [tx, y + ht, tz];
-      const c1 = .75 + hash(x, k, z) * .35;
+      const b3 = [[hx - r, y, hz - r], [hx + r, y, hz - r], [hx, y, hz + r]], tip = [tx, y + ht, tz], c1 = .75 + hash(x, k, z) * .35;
       for (let e = 0; e < 3; e++) {
-        const a = base[e], b = base[(e + 1) % 3], v = pos.length / 3;
-        const nx = (b[2] - a[2]), nz = -(b[0] - a[0]), nl = Math.hypot(nx, nz) || 1;
-        pos.push(...a, ...b, ...tip);
-        for (let q = 0; q < 3; q++) nor.push(nx / nl, .4, nz / nl);
-        col.push(grass.r * sh * .8, grass.g * sh * .8, grass.b * sh * .8, grass.r * sh * .8, grass.g * sh * .8, grass.b * sh * .8, grass.r * c1 * 1.25, grass.g * c1 * 1.2, grass.b * c1 * .9);
+        const a = b3[e], b = b3[(e + 1) % 3], v = pos.length / 3, nx = (b[2] - a[2]), nz = -(b[0] - a[0]), nl = Math.hypot(nx, nz) || 1;
+        pos.push(...a, ...b, ...tip); for (let q = 0; q < 3; q++) nor.push(nx / nl, .4, nz / nl);
+        col.push(grass.r * .8, grass.g * .8, grass.b * .8, grass.r * .8, grass.g * .8, grass.b * .8, grass.r * c1 * 1.25, grass.g * c1 * 1.2, grass.b * c1 * .9);
         ind.push(v, v + 2, v + 1);
       }
     }
   };
-  for (let x = cx * CS; x < Math.min(W, cx * CS + CS); x++) for (let y = cy * CS; y < Math.min(H, cy * CS + CS); y++) for (let z = cz * CS; z < Math.min(D, cz * CS + CS); z++) {
-    if (!world.shown(x, y, z)) continue;
-    const unk = world.unknown(x, y, z), m = unk ? CLAY : world.vox[world.idx(x, y, z)];
-    for (const f of FACES) {
-      const nx = x + f.n[0], ny = y + f.n[1], nz = z + f.n[2];
-      if (world.shown(nx, ny, nz)) continue;
-      if (ny < 0) continue;
-      const v0 = pos.length / 3;
-      const surfTop = f.n[1] === 1 && m === TOP && !world.solid(x, y + 1, z) && y >= world.surf[x + W * z] - 1;
-      tmpC.copy(surfTop ? grass : base[m]); if (unk) tmpC.multiplyScalar(.97);
-      const cut = world.slice !== null && f.n[2] === 1 && z === world.slice;
-      const under = y < world.surf[x + W * z] - 1;
-      // tunnel walls get a warm, lighter tint; the cut face is darker so holes in it read clearly
-      const wall = !cut && under && ny < world.surf[nx + W * Math.max(0, Math.min(D - 1, nz))] && !world.solid(nx, ny, nz);
-      if (wall) tmpC.lerp(TUNNEL, .45);
-      const sh = (cut ? .58 : f.s) * (0.92 + hash(x, y, z) * 0.16) * (wall ? 1.25 : under && !cut ? 0.8 : 1);
-      for (const c of f.c) { pos.push(x + c[0], y + c[1], z + c[2]); nor.push(...f.n); col.push(tmpC.r * sh, tmpC.g * sh, tmpC.b * sh); }
-      ind.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
-      if (surfTop && hash(z, x, y) < .45 && world.wet(x, y + 1, z) < .05) tuft(x, y + 1, z, sh);
-    }
+  for (let x = cx * CS; x < Math.min(W, cx * CS + CS); x++) for (let z = cz * CS; z < Math.min(D, cz * CS + CS); z++) {
+    const y = world.top(x, z); if (y < cy * CS || y >= cy * CS + CS) continue;
+    if (!world.shown(x, y, z) || world.vox[world.idx(x, y, z)] !== TOP || y < world.surf[x + W * z] - 1) continue;
+    if (hash(z, x, y) >= .45 || world.wet(x, y + 1, z) >= .05) continue;
+    let flat = true; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < W && z + dz < D && world.top(x + dx, z + dz) !== y) flat = false;
+    if (flat) tuft(x, y + 1, z);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(ind);
-  return g;
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(ind);
+  return geo;
 }
 
 export function buildWater(world) {
-  const pos = [], ind = [];
-  const wtr = world.water, quad = (a, b, c, d) => { const v = pos.length / 3; pos.push(...a, ...b, ...c, ...d); ind.push(v, v + 1, v + 2, v, v + 2, v + 3); };
-  for (let i = 0; i < world.N; i++) {
-    const w = wtr[i]; if (w < 0.04) continue;
-    const y = (i / LAYER) | 0, x = i % W, z = ((i / W) | 0) % D;
-    if (world.slice !== null && z > world.slice) continue;
-    if (world.unknown(x, y, z)) continue;
-    const above = y < H - 1 ? wtr[i + LAYER] : 0, h = above > 0.04 ? 1 : Math.min(1, w);
-    if (above < 0.04) quad([x, y + h, z + 1], [x + 1, y + h, z + 1], [x + 1, y + h, z], [x, y + h, z]);
-    const side = (nx, nz) => { if (nx < 0 || nz < 0 || nx >= W || nz >= D) return true; if (world.slice !== null && nz > world.slice) return true; const j = world.idx(nx, y, nz); return world.vox[j] === AIR && wtr[j] < 0.04; };
-    if (side(x + 1, z)) quad([x + 1, y, z], [x + 1, y + h, z], [x + 1, y + h, z + 1], [x + 1, y, z + 1]);
-    if (side(x - 1, z)) quad([x, y, z + 1], [x, y + h, z + 1], [x, y + h, z], [x, y, z]);
-    if (side(x, z + 1)) quad([x + 1, y, z + 1], [x + 1, y + h, z + 1], [x, y + h, z + 1], [x, y, z + 1]);
-    if (side(x, z - 1)) quad([x, y, z], [x, y + h, z], [x + 1, y + h, z], [x + 1, y, z]);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(ind); g.computeVertexNormals();
+  const sample = (x, y, z) => {
+    if (x < 0 || z < 0 || x >= W || z >= D || y < 0 || y >= H) return 0;
+    if (world.slice !== null && z > world.slice) return 0;
+    if (world.unknown(x, y, z)) return 0;
+    return world.water[world.idx(x, y, z)] > .3 ? 1 : 0;
+  };
+  const c = new THREE.Color(0x3f86b0);
+  // water hugs the soil: lower its top a touch so the surface sits inside the basin, not above it
+  const g = nets(sample, -1, W - 1, 0, H - 1, -1, D - 1, () => c).geo;
+  const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - .15);
   return g;
 }
 
 // Tunnels as shapes: the walls of every underground air pocket, for the X-ray view.
 export function buildTunnels(world) {
-  const pos = [], nor = [], col = [], ind = [];
   const warm = new THREE.Color(0xffb35c), deep = new THREE.Color(0xff7a3a), c = new THREE.Color();
-  for (let y = 1; y < H; y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
-    const i = world.idx(x, y, z);
-    if (world.vox[i] !== AIR || y >= world.surf[x + W * z]) continue;
-    if (world.slice !== null && z > world.slice) continue;
-    if (world.unknown(x, y, z)) continue;
-    c.copy(warm).lerp(deep, Math.min(1, (world.surf[x + W * z] - y) / 14));
-    for (const f of FACES) {
-      const nx = x + f.n[0], ny = y + f.n[1], nz = z + f.n[2];
-      if (!(world.solid(nx, ny, nz) || world.unknown(nx, ny, nz)) || (ny < 0)) continue;
-      // face on the boundary toward the solid neighbour, facing into the tunnel
-      const v0 = pos.length / 3, sh = .7 + .3 * f.s;
-      for (const k of f.c) { pos.push(x + k[0], y + k[1], z + k[2]); nor.push(-f.n[0], -f.n[1], -f.n[2]); col.push(c.r * sh, c.g * sh, c.b * sh); }
-      ind.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(ind);
-  return g;
+  const sample = (x, y, z) => {
+    if (!world.inb(x, y, z) || y < 1) return 0;
+    if (world.vox[world.idx(x, y, z)] !== AIR || y >= world.surf[x + W * z]) return 0;
+    if (world.slice !== null && z > world.slice) return 0;
+    return world.unknown(x, y, z) ? 0 : 1;
+  };
+  const colorAt = (x, y, z) => c.copy(warm).lerp(deep, Math.min(1, Math.max(0, (world.surf[Math.max(0, Math.min(W - 1, x)) + W * Math.max(0, Math.min(D - 1, z))] - y) / 14)));
+  return nets(sample, -1, W - 1, 0, H - 1, -1, D - 1, colorAt).geo;
 }
