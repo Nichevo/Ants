@@ -18,7 +18,7 @@
   .panel { position: fixed; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(6px); }
   #top { top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 18px; align-items: center; padding: 8px 16px; white-space: nowrap; }
   #top b { font-size: 15px; } #top .k { color: var(--dim); margin-right: 4px; }
-  #side { position: fixed; top: 10px; right: 10px; width: 250px; display: flex; flex-direction: column; gap: 10px; }
+  #side { position: fixed; top: 10px; max-height: calc(100vh - 20px); overflow-y: auto; right: 10px; width: 250px; display: flex; flex-direction: column; gap: 10px; }
   #side .panel { position: static; }
   h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--acc); }
   button { font: inherit; color: var(--ink); background: #3a2f26; border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; cursor: pointer; }
@@ -81,16 +81,21 @@
     <h3>Tools</h3>
     <div class="row">
       <button data-tool="select">Select</button>
-      <button data-tool="dig">Dig [G]</button>
+      <button data-tool="dig">Brush [G]</button>
+      <button data-tool="tunnel">Tunnel [T]</button>
+      <button data-tool="chamber">Chamber [C]</button>
       <button data-tool="drop">Spoil heap [Z]</button>
     </div>
-    <div class="row" style="justify-content:space-between;margin-top:6px"><span>Dig brush</span><span id="brushv">small</span></div>
+    <div class="row" style="justify-content:space-between;margin-top:6px"><span>Brush / chamber size</span><span id="brushv">small</span></div>
     <input type="range" id="brush" min="0" max="3" step="1" value="1">
+    <div class="row" style="justify-content:space-between;margin-top:6px"><span>Dig depth (X-ray) [R / PgDn]</span><span id="lvlv">row 12</span></div>
+    <input type="range" id="lvl" min="1" max="34" value="12">
+    <div class="hint">Underground: in X-ray the tools aim at a depth grid; in slice view they aim at the cut face. Tunnel: click start, then end.</div>
     <div class="row" style="margin-top:4px"><button id="bClearJobs">Clear dig marks</button></div>
   </div>
   <div class="panel">
     <h3>View</h3>
-    <div class="row"><button id="bSlice">Slice [Tab]</button><button id="bXray">X-ray [X]</button><button id="bFog">Fog [F]</button></div>
+    <div class="row"><button id="bSlice">Slice [Tab]</button><button id="bXray">X-ray [X]</button><button id="bFog">Fog [F]</button><button id="bSide">Nest side view [V]</button></div>
     <div class="row" style="justify-content:space-between;margin-top:6px"><span>Slice</span><span id="slzv">off</span></div>
     <input type="range" id="slz" min="1" max="63" value="33">
     <div class="row" style="margin-top:6px"><span>Enemy</span><select id="diff"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></div>
@@ -109,8 +114,8 @@
       <tr><td>Camera</td><td>WASD or arrows to pan, Q/E to turn, mouse wheel to zoom, middle-drag to orbit</td></tr>
       <tr><td>Army</td><td>Left-click or drag a box to select squads (Shift adds, Ctrl+A selects all). Right-click ground to attack-move, Shift+right-click to move without fighting, right-click an enemy to attack it</td></tr>
       <tr><td>Queen</td><td>Spend food to hatch workers (1), soldier squads (2) or acid gunner squads (3). Squads of 6 hatch together</td></tr>
-      <tr><td>Digging</td><td>Press G and paint soil with the left mouse button (right button erases). Workers dig the marked cells and carry every pellet to your spoil heap (Z to move it)</td></tr>
-      <tr><td>Underground</td><td>Tab toggles the slice view (cut the tank open; [ and ] move the cut). X toggles X-ray. Paint dig marks on the cut face to plan tunnels and chambers</td></tr>
+      <tr><td>Digging</td><td>G brush (left paints, right erases), T tunnel (click start, then end), C chamber stamp. A blue ghost previews the cells. Underground: turn on X-ray and the tools aim at a depth grid (R raises it, PgDn lowers it), or click the cut face in slice view. Workers dig the marked cells and carry every pellet to your spoil heap (Z to move it)</td></tr>
+      <tr><td>Underground</td><td>Tab toggles the slice view (cut the tank open; [ and ] move the cut). X toggles X-ray, which shows every tunnel and chamber as a glowing shape. V jumps to a side view of your nest. Paint dig marks on the cut face to plan tunnels and chambers</td></tr>
       <tr><td>Fog</td><td>You only see enemy ants that are near your own ants. F toggles fog for testing</td></tr>
       <tr><td>Water</td><td>Dig a channel into the pond and the water flows in. Ants in deep water drown</td></tr>
       <tr><td>Food</td><td>Workers gather crumbs (5 food a trip) and milk the two aphid plants for honeydew (4 a trip, it regrows)</td></tr>
