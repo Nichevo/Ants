@@ -1,7 +1,7 @@
 // Scene, camera, input and HUD for the Undersoil prototype.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Game, TYPES, ROOMS, STRONG, WEAK } from './game.js';
+import { Game, TYPES, ROOMS, STRONG, WEAK, ARMY_TYPES } from './game.js';
 import { EnemyAI } from './ai.js';
 import { W, D, H, CS, diggable, buildChunk, buildWater, buildTunnels } from './world.js';
 import { nearestWalkable } from './path.js';
@@ -80,8 +80,25 @@ function rebuildSome(max) {
     if (cx * CS >= W || cy * CS >= H || cz * CS >= D) continue;
     const old = chunks.get(k); if (old) { scene.remove(old); old.geometry.dispose(); }
     tunnelDirty = true;
+    const up = chunks.get(cx + ',' + (cy + 1) + ',' + cz); if (up) up.userData.h = null;  // its ground cache may reach down into this chunk
     const m = new THREE.Mesh(buildChunk(w, cx, cy, cz), soilMat); m.castShadow = m.receiveShadow = true; chunks.set(k, m); scene.add(m);
   }
+}
+// Height of the smooth ground mesh under a point, cached per chunk on a quarter-cell grid
+const groundRay = new THREE.Raycaster(), groundDown = new THREE.Vector3(0, -1, 0), groundO = new THREE.Vector3();
+function groundAt(x, y, z) {
+  const cy = Math.floor(y), qx = Math.round(x * 4), qz = Math.round(z * 4);
+  const key = Math.floor(x / CS) + ',' + Math.floor(cy / CS) + ',' + Math.floor(z / CS);
+  const m = chunks.get(key); if (!m) return null;
+  if (game.world.wet(Math.floor(x), cy - 1, Math.floor(z)) > .3) return null;   // swimming or on a bridge: stay on the water
+  const cache = m.userData.h ||= new Map(), ck = qx + ',' + cy + ',' + qz;
+  if (cache.has(ck)) return cache.get(ck);
+  const meshes = [m], below = chunks.get(Math.floor(x / CS) + ',' + Math.floor((cy - 1) / CS) + ',' + Math.floor(z / CS)); if (below && below !== m) meshes.push(below);
+  groundO.set(qx / 4, cy + .85, qz / 4); groundRay.set(groundO, groundDown); groundRay.far = 2.2;
+  const hit = groundRay.intersectObjects(meshes, false)[0];
+  const r = hit ? { y: hit.point.y, n: hit.face.normal.clone() } : null;
+  if (cache.size > 4000) cache.clear();
+  cache.set(ck, r); return r;
 }
 // X-ray tunnel shapes
 const tunnelMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x7a3a10, emissiveIntensity: .9, roughness: .6, transparent: true, opacity: .62, side: THREE.DoubleSide, depthWrite: true });
@@ -273,6 +290,9 @@ function orderTarget(cx, cy) {
     if (t) return [t.x, t.y, t.z];
   }
   const h = terrainHit(cx, cy); if (!h) return null;
+  // clicking the pond: bridgers swim out to the surface, others can walk on a bridge that is already there
+  const fc = game.floatCell(Math.floor(h.x), Math.floor(h.z));
+  if (fc && ([...sel].some(q => q.type === 'bridger') || w.walkable(...fc))) return fc;
   return nearestWalkable(w, h.x + h.n[0], h.y + h.n[1], h.z + h.n[2], 3);
 }
 // Draw the route the first squad will take for a moment, so a detour (around the pond, through a
@@ -371,6 +391,7 @@ addEventListener('keydown', e => {
   else if (k === 'escape') { setTool('select'); sel.clear(); updateSel(); $('help').style.display = 'none'; }
   else if (k === 'p') { paused = !paused; $('bPause').textContent = paused ? '▶ Resume' : '❚❚ Pause'; }
   else if (k === ' ') { e.preventDefault(); setPlan(!planMode); }
+  else if (e.shiftKey && /^Digit[1-5]$/.test(e.code)) hatch(['guard', 'leaper', 'sapper', 'bridger', 'honeypot'][+e.code[5] - 1]);
   else if (k === '5') hatch('shield');
   else if (k >= '6' && k <= '9') { if (e.ctrlKey) saveBand(+k); else recallBand(+k); }
   else if (k === '1') hatch('worker'); else if (k === '2') hatch('soldier'); else if (k === '3') hatch('gunner'); else if (k === '4') hatch('scout');
@@ -487,6 +508,7 @@ function frame() {
   rebuildSome(8); rebuildWater(dt); rebuildTunnels(dt);
   levelPlane.visible = levelGrid.visible = usePlane() && DIG_TOOLS.includes(tool);
   levelPlane.position.set(W / 2, digLevel + .5, D / 2); levelGrid.position.set(W / 2, digLevel + .52, D / 2);
+  ants.ground = groundAt;
   ants.update(game, sel, hiddenFn, game.time);
   for (const m of markers) { m.life -= dt; m.scale.setScalar((m.big ? 2.2 : 1) * (1 + (.8 - m.life) * 1.5)); m.material.opacity = Math.max(0, m.life / .8); if (m.life <= 0) { scene.remove(m); m.geometry.dispose(); } }
   for (let i = markers.length - 1; i >= 0; i--) if (markers[i].life <= 0) markers.splice(i, 1);
@@ -504,8 +526,8 @@ function frame() {
 function hud() {
   const c = game.colonies[0], mine = game.units.filter(u => u.team === 0), foes = game.units.filter(u => u.team !== 0);
   const cnt = t => mine.filter(u => u.type === t).length;
-  $('food').textContent = Math.floor(c.food) + ' / ' + game.foodCap(0); $('sqv').textContent = game.squadCount(0) + ' / ' + game.squadCap(0); $('nSh').textContent = cnt('shield');
-  $('nW').textContent = cnt('worker'); $('nS').textContent = cnt('soldier'); $('nG').textContent = cnt('gunner'); $('nSc').textContent = cnt('scout'); $('nT').textContent = cnt('tower');
+  $('food').textContent = Math.floor(c.food) + ' / ' + game.foodCap(0); $('sqv').textContent = game.squadCount(0) + ' / ' + game.squadCap(0); const army = ARMY_TYPES.filter(t => cnt(t)); $('nA').textContent = army.reduce((a, t) => a + cnt(t), 0); $('nA').parentNode.title = army.map(t => TYPES[t].label.split(' ')[0] + 's ' + cnt(t)).join(', ') || 'No army yet';
+  $('nW').textContent = cnt('worker'); $('nT').textContent = cnt('tower');
   $('soil').textContent = c.carriedSoil; $('dugv').textContent = c.dug;
   $('foes').textContent = foes.filter(u => u.team === 1 && u.squad && !hiddenFn(u)).length; $('bugs').textContent = foes.filter(u => u.team === 2 && !hiddenFn(u)).length;
   const t = Math.floor(game.time); $('clock').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');

@@ -16,7 +16,8 @@ export class World {
     this.vox = new Uint8Array(this.N);
     this.water = new Float32Array(this.N);
     this.slice = null;            // z cut: cells with z > slice are hidden
-    this.dirty = new Set();       // chunk keys to rebuild
+    this.dirty = new Set();
+    this.bridge = new Set();      // water-surface cells held up by bridgers       // chunk keys to rebuild
     this.wActive = new Set();
     this.waterChanged = true;
     this.r = rng(seed);
@@ -44,10 +45,13 @@ export class World {
   }
   wet(x, y, z) { return this.inb(x, y, z) ? this.water[this.idx(x, y, z)] : 0; }
   // Ants walk on any surface: an air cell touching solid ground, a wall or a ceiling. Glass walls are too slippery.
+  // the layer just above deep water: bridgers swim there, and a settled bridger chain makes it walkable for everyone
+  floats(x, y, z) { if (!this.inb(x, y, z) || y === 0) return false; const i = this.idx(x, y, z); return this.vox[i] === AIR && this.water[i] <= .5 && this.water[i - W * D] > .5; }
   walkable(x, y, z) {
     if (!this.inb(x, y, z)) return false;
     const i = this.idx(x, y, z);
     if (this.vox[i] !== AIR || this.water[i] > 0.5) return false;
+    if (this.bridge.has(i)) return true;
     if (y === 0) return true;
     return this.vox[i - LAYER] !== AIR ||
       (y < H - 1 && this.vox[i + LAYER] !== AIR) ||

@@ -25,9 +25,10 @@ function clear(world, x, y, z, dx, dy, dz) {
 }
 
 // Returns an array of [x,y,z] cells from start to goal, or null. goalTest lets callers accept "any cell near the target".
-export function findPath(world, s, t, maxNodes = 30000, near = 0) {
+// float: this ant can swim on the water surface (bridgers).
+export function findPath(world, s, t, maxNodes = 30000, near = 0, float = false) {
   s = s.map(Math.round); t = t.map(Math.round);
-  if (!world.walkable(t[0], t[1], t[2]) && near === 0) return null;
+  if (!world.walkable(t[0], t[1], t[2]) && !(float && world.floats(t[0], t[1], t[2])) && near === 0) return null;
   gen++;
   const si = world.idx(...s), ti = world.idx(...t);
   const h = (x, y, z) => Math.hypot(x - t[0], y - t[1], z - t[2]);
@@ -42,7 +43,7 @@ export function findPath(world, s, t, maxNodes = 30000, near = 0) {
     if (hh < bestH) { bestH = hh; best = i; }
     for (const [dx, dy, dz, c] of DIRS) {
       const nx = x + dx, ny = y + dy, nz = z + dz;
-      if (!world.walkable(nx, ny, nz)) continue;
+      if (!world.walkable(nx, ny, nz) && !(float && world.floats(nx, ny, nz))) continue;
       if ((dx !== 0) + (dy !== 0) + (dz !== 0) > 1 && !clear(world, x, y, z, dx, dy, dz)) continue;
       const j = world.idx(nx, ny, nz), ng = g[i] + c + (world.water[j] > 0.1 ? 2 : 0);
       if (seen[j] === gen && ng >= g[j]) continue;
