@@ -1,14 +1,20 @@
 // Enemy colony brain. It plays by the same rules as you (same ant types, same costs, same digging),
-// with one openly stated bonus: +0.5 food per second. It knows where your nest is (it "smells" it).
+// with one openly stated bonus (food per second, by difficulty). It knows where your nest is (it "smells" it).
 import { TYPES } from './game.js';
 import { nearestWalkable } from './path.js';
 
 export class EnemyAI {
   constructor(game, team = 1, opts = {}) {
     this.g = game; this.team = team; this.t = 0; this.think = 0;
-    this.bonus = opts.bonus ?? 0.5;
-    this.firstAttack = opts.firstAttack ?? 150;   // seconds before it may launch its first raid
-    this.raidSize = opts.raidSize ?? 12;          // army ants needed to raid
+    this.bonus = opts.bonus ?? 0.2;
+    this.armyEvery = opts.armyEvery ?? 14;        // seconds between army hatches (slows its build-up)
+    this.maxWorkers = opts.maxWorkers ?? 13;
+    this.lastArmy = -99;
+    this.maxArmy = opts.maxArmy ?? 42;           // army ants it keeps at most
+    this.raidSquads = [];
+    this.firstAttack = opts.firstAttack ?? 210;   // seconds before it may launch its first raid
+    this.raidSize = opts.raidSize ?? 12;
+    this.waveGrowth = opts.waveGrowth ?? 4;          // army ants needed to raid
     this.dugChamber = false; this.wave = 0; this.raiding = false;
   }
   update(dt) {
@@ -25,8 +31,8 @@ export class EnemyAI {
 
     // economy: keep 12-16 workers, then build army
     if (c.queue.length < 2) {
-      if (workers < Math.min(16, 10 + this.t / 30)) g.hatch(this.team, 'worker');
-      else g.hatch(this.team, army.filter(u => u.type === 'soldier').length > army.filter(u => u.type === 'gunner').length * 1.5 ? 'gunner' : 'soldier');
+      if (workers < Math.min(this.maxWorkers, 9 + this.t / 40)) g.hatch(this.team, 'worker');
+      else if (this.t - this.lastArmy >= this.armyEvery && army.length < this.maxArmy) { if (g.hatch(this.team, army.filter(u => u.type === 'soldier').length > army.filter(u => u.type === 'gunner').length * 1.5 ? 'gunner' : 'soldier')) this.lastArmy = this.t; }
     }
     // after a while, dig a second chamber (so its workers haul soil like yours do)
     if (!this.dugChamber && this.t > 40) {
@@ -43,21 +49,24 @@ export class EnemyAI {
       return;
     }
     // raid: once big enough, send everything at your queen
-    if (!this.raiding && this.t > this.firstAttack && army.length >= this.raidSize + this.wave * 4) {
+    if (!this.raiding && this.t > this.firstAttack && army.length >= this.raidSize + this.wave * this.waveGrowth) {
       this.raiding = true; this.wave++;
       g.say('Enemy raid incoming! (wave ' + this.wave + ')');
       const q = g.colonies[1 - this.team].queen, w = g.world;
       const tgt = nearestWalkable(w, q.cell[0], q.cell[1], q.cell[2], 4) || g.colonies[1 - this.team].nest.entrance;
-      for (const s of squads) g.orderSquad(s, { kind: 'amove', cell: tgt });
+      // send only as many squads as the wave needs; the rest stay home
+      const need = this.raidSize + (this.wave - 1) * this.waveGrowth; let sent = 0; this.raidSquads = [];
+      for (const s of squads) { if (sent >= need) break; g.orderSquad(s, { kind: 'amove', cell: tgt }); this.raidSquads.push(s); sent += s.units.length; }
       this.raidStart = this.t;
     }
     if (this.raiding) {
       // re-issue the push now and then; call it off when the army is mostly dead
-      if (army.length < 4 || this.t - this.raidStart > 120) { this.raiding = false; for (const s of squads) g.orderSquad(s, { kind: 'amove', cell: nearestWalkable(g.world, ent[0] - 5, ent[1] + 1, ent[2], 5) || ent }); }
+      const raiders = this.raidSquads.filter(s => s.units.length);
+      if (raiders.reduce((a, s) => a + s.units.length, 0) < 4 || this.t - this.raidStart > 120) { this.raiding = false; for (const s of raiders) g.orderSquad(s, { kind: 'amove', cell: nearestWalkable(g.world, ent[0] - 5, ent[1] + 1, ent[2], 5) || ent }); }
       else if (Math.floor(this.t) % 10 === 0) {
         const q = g.colonies[1 - this.team].queen;
         const tgt = nearestWalkable(g.world, q.cell[0], q.cell[1], q.cell[2], 4);
-        for (const s of squads) if (s.units.every(u => !u.order)) g.orderSquad(s, { kind: 'amove', cell: tgt });
+        for (const s of raiders) if (s.units.every(u => !u.order)) g.orderSquad(s, { kind: 'amove', cell: tgt });
       }
     }
   }

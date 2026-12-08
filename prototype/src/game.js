@@ -128,7 +128,11 @@ export class Game {
     u.cd -= dt; u.think -= dt; u.repath -= dt;
     // drowning
     if (w.wet(...u.cell) > 0.5) { u.hp -= 4 * dt; if (u.type !== 'queen') { const up = nearestWalkable(w, u.cell[0], u.cell[1] + 1, u.cell[2], 2); if (up) { u.cell = up; u.path = null; } } }
-    if (u.type === 'queen') return;
+    if (u.type === 'queen') {
+      // the queen bites ants that reach her
+      if (u.cd <= 0) { const e = this.enemiesNear(u, 2.2); if (e) { u.cd = 1; this.hurt(e, 5, u); } }
+      return;
+    }
     if (u.type === 'worker') this.workerThink(u, col, dt);
     else this.armyThink(u, T, dt);
     this.move(u, T, dt);

@@ -60,7 +60,7 @@ function newGame() {
   if (ants) for (const o of [...scene.children]) if (o.isInstancedMesh || o === ants.dropRing || ants.plants.includes(o)) scene.remove(o);
   game = new Game(7 + Math.floor(Math.random() * 1000));
   const diff = $('diff').value;
-  ai = new EnemyAI(game, 1, diff === 'easy' ? { bonus: 0, firstAttack: 240, raidSize: 14 } : diff === 'hard' ? { bonus: 1.2, firstAttack: 100, raidSize: 10 } : {});
+  ai = new EnemyAI(game, 1, diff === 'easy' ? { bonus: 0, firstAttack: 300, raidSize: 10, armyEvery: 28, maxWorkers: 10, waveGrowth: 6, maxArmy: 30 } : diff === 'hard' ? { bonus: 1, firstAttack: 120, raidSize: 12, armyEvery: 0, maxWorkers: 16, maxArmy: 999 } : {});
   ants = new AntRenderer(scene); ants.setXray(xray);
   game.world.slice = sliceOn ? sliceZ : null;
   sel.clear(); $('over').style.display = 'none'; setLevel(game.colonies[0].nest.royal[1]);
