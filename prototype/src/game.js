@@ -7,6 +7,7 @@ export const TYPES = {
   worker: { hp: 10, spd: 3.4, dmg: 0, range: 0, cd: 1, cost: 10, time: 4, squad: 1, s: .8, head: 1, gaster: .9, label: 'Worker' },
   soldier: { hp: 40, spd: 2.8, dmg: 6, range: 1.6, cd: .9, cost: 60, time: 12, squad: 6, s: 1, head: 1.55, gaster: 1.05, label: 'Soldier squad' },
   gunner: { hp: 22, spd: 2.5, dmg: 5, range: 6, cd: 1.4, cost: 75, time: 14, squad: 6, s: .95, head: .95, gaster: 1.55, label: 'Acid gunner squad' },
+  shield: { hp: 130, spd: 1.9, dmg: 3, range: 1.5, cd: 1, cost: 70, time: 14, squad: 3, s: 1.12, head: 1.9, gaster: 1, label: 'Shieldhead squad' },
   scout: { hp: 14, spd: 5.2, dmg: 2, range: 1.4, cd: .8, cost: 30, time: 6, squad: 2, s: .72, head: .9, gaster: .75, label: 'Scout pair', sight: 20 },
   tower: { hp: 120, spd: 0, dmg: 6, range: 8, cd: 1.5, cost: 50, s: 1, label: 'Spitter tower', sight: 10, food: 0 },
   beetle: { hp: 170, spd: 1.5, dmg: 9, range: 2.2, cd: 1.3, s: 2.3, label: 'Beetle', food: 40, color: 0x2e6a52 },
@@ -15,6 +16,11 @@ export const TYPES = {
 };
 export const TEAM_COLORS = [0x2b231e, 0xb3301c, 0x777777];
 export const WILD = 2;
+export const ROOMS = {
+  nursery: { label: 'Nursery', note: 'eggs hatch 25% faster (up to 2)' },
+  granary: { label: 'Granary', note: '+250 food storage' },
+  barracks: { label: 'Barracks', note: '+3 squads' },
+};
 export const TRAP_COST = 20;
 
 let NEXT = 1;
@@ -30,6 +36,7 @@ export class Game {
       const nest = team === 0 ? w.makeNest(14, 32, 1) : w.makeNest(81, 32, -1);
       return { team, nest, food: 120, jobs: new Map(), drop: { x: team === 0 ? nest.entrance[0] - 3 : nest.entrance[0] + 3, z: nest.entrance[2] - 4 }, digShare: .5, queue: [], carriedSoil: 0, dug: 0, queen: null, attacking: false, nextArmy: 0 };
     });
+    for (const c of this.colonies) { const g = c.nest.granary; c.rooms = [{ type: 'granary', cells: [], center: [g[0], g[1] + 1, g[2]], done: true, start: true }]; }
     for (let x = 0; x < W; x += 16) for (let y = 0; y < H; y += 16) for (let z = 0; z < D; z += 16) w.dirty.add((x / 16) + ',' + (y / 16) + ',' + (z / 16));
     for (const c of this.colonies) {
       c.queen = this.spawn(c.team, 'queen', c.nest.royal);
@@ -77,9 +84,31 @@ export class Game {
     if (rally) this.orderSquad(sq, { kind: 'move', cell: rally });
     return sq;
   }
+  // ---- hive: what finished chambers give ----
+  roomCount(team, type) { return this.colonies[team].rooms.filter(r => r.done && r.type === type).length; }
+  foodCap(team) { return 250 + 250 * this.roomCount(team, 'granary'); }
+  squadCap(team) { return 6 + 3 * this.roomCount(team, 'barracks'); }
+  squadCount(team) { return this.squads.filter(s => s.team === team).length + this.colonies[team].queue.filter(q => TYPES[q.type].squad > 1).length; }
+  hatchSpeed(team) { return 1 / (1 - .25 * Math.min(2, this.roomCount(team, 'nursery'))); }
+  // a planned chamber with a purpose; it starts working once every cell is dug out
+  planRoom(team, type, cells) {
+    const w = this.world, c = this.colonies[team], ids = [];
+    for (const [x, y, z] of cells) { if (!w.inb(x, y, z)) continue; const m = w.vox[w.idx(x, y, z)]; if (diggable(m)) { this.addJob(team, x, y, z); ids.push(w.idx(x, y, z)); } }
+    if (!ids.length) return null;
+    const n = cells.length, ctr = cells.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n, a[2] + p[2] / n], [0, 0, 0]).map(Math.round);
+    const r = { type, cells: ids, center: ctr, done: false, total: ids.length }; c.rooms.push(r); return r;
+  }
+  roomProgress(r) { if (r.done) return 1; const w = this.world; return r.cells.filter(i => w.vox[i] === 0).length / r.total; }
+  hatchBlock(team, type) {
+    const c = this.colonies[team], T = TYPES[type];
+    if (c.queue.length >= 5) return 'The queen is busy (5 eggs queued).';
+    if (c.food < T.cost) return 'Not enough food for ' + T.label.toLowerCase() + '.';
+    if (T.squad > 1 && this.squadCount(team) >= this.squadCap(team)) return 'Squad limit reached (' + this.squadCap(team) + '). Dig a barracks for +3.';
+    return null;
+  }
   hatch(team, type) {
     const c = this.colonies[team], T = TYPES[type];
-    if (c.food < T.cost || c.queue.length >= 5) return false;
+    if (this.hatchBlock(team, type)) return false;
     c.food -= T.cost; c.queue.push({ type, t: 0, total: T.time }); return true;
   }
 
@@ -113,8 +142,10 @@ export class Game {
     this.wAcc += dt; while (this.wAcc > .1) { w.stepWater(); this.wAcc -= .1; }
     for (const c of this.colonies) {
       const q = c.queue[0];
-      if (q) { q.t += dt; if (q.t >= q.total) { c.queue.shift(); if (TYPES[q.type].squad > 1) { this.spawnSquad(c.team, q.type); if (c.team === 0) this.say(TYPES[q.type].label + ' hatched'); } else this.spawn(c.team, q.type, c.nest.royal); } }
+      if (q) { q.t += dt * this.hatchSpeed(c.team); if (q.t >= q.total) { c.queue.shift(); if (TYPES[q.type].squad > 1) { this.spawnSquad(c.team, q.type); if (c.team === 0) this.say(TYPES[q.type].label + ' hatched'); } else this.spawn(c.team, q.type, c.nest.royal); } }
       for (const [i, j] of c.jobs) if (!diggable(w.vox[i])) c.jobs.delete(i);
+      for (const r of c.rooms) if (!r.done && this.roomProgress(r) >= 1) { r.done = true; if (c.team === 0) this.say(ROOMS[r.type].label + ' finished: ' + ROOMS[r.type].note + '.'); }
+      c.food = Math.min(c.food, this.foodCap(c.team));
     }
     for (const u of this.units) this.tickUnit(u, dt);
     // traps spring on the first enemy ant or insect that walks over them
@@ -155,7 +186,7 @@ export class Game {
     if (u.type === 'queen' && u.team === 0 && (!this.lastQ || this.time - this.lastQ > 8)) { this.lastQ = this.time; this.say('Your queen is under attack!'); }
     // the hit unit and its squad fight back
     if (src && src.hp > 0 && u.type !== 'worker' && u.type !== 'queen' && (!u.order || u.order.kind !== 'move')) {
-      if (u.squad) u.squad.units.forEach(m => { if (!m.order || m.order.kind !== 'move') m.order = { kind: 'attack', target: src }; });
+      if (u.squad) u.squad.units.forEach(m => { if (!m.order || m.order.kind !== 'move') m.order = { kind: 'attack', target: src, resume: m.order && m.order.kind === 'amove' ? m.order : (m.order && m.order.resume) || null }; });
     }
   }
 
@@ -205,14 +236,17 @@ export class Game {
     const t = u.task;
     if (t && t.kind === 'dig' && u.work > 0) {
       u.work -= dt;
-      if (u.work <= 0) { const j = t.job; const m = w.dig(j.x, j.y, j.z); c.jobs.delete(w.idx(j.x, j.y, j.z)); if (m) { u.carry = 'soil'; c.carriedSoil++; c.dug++; } u.task = null; }
+      if (u.work <= 0) { const j = t.job; const m = w.dig(j.x, j.y, j.z); c.jobs.delete(w.idx(j.x, j.y, j.z)); if (m) { u.carry = 'soil'; u.load = (u.load || 0) + 1; c.carriedSoil++; c.dug++; if (c.team !== 0) (this.pings ||= []).push({ x: j.x, y: j.y, z: j.z, t: this.time }); } u.task = null;
+        // a worker carries two pellets: grab a second marked cell within reach before hauling
+        if (u.load < 2) { for (const k of c.jobs.values()) { if (k.claim && k.claim !== u && k.claim.hp > 0 && k.claim.task && k.claim.task.job === k) continue; if (dist(u.cell, [k.x, k.y, k.z]) < 1.9 && diggable(w.vox[w.idx(k.x, k.y, k.z)])) { k.claim = u; u.task = { kind: 'dig', job: k }; u.work = .45; break; } } }
+      }
       return;
     }
     if (t && (!u.path || u.pi >= u.path.length)) {
       // arrived (or path ended)
       const at = u.path ? true : false; u.path = null;
       if (t.kind === 'dig') { const j = t.job; if (at && dist(u.cell, [j.x, j.y, j.z]) < 2.2 && diggable(w.vox[w.idx(j.x, j.y, j.z)])) { u.work = .55; return; } j.claim = null; if (!at) j.fail = this.time + 4; }
-      else if (t.kind === 'drop' && at && u.carry === 'soil') { if (w.drop(t.x, t.z)) { u.carry = null; c.carriedSoil--; const nw = nearestWalkable(w, u.cell[0], u.cell[1], u.cell[2], 2); if (nw) { u.cell = nw; u.pos.set(nw[0] + .5, nw[1] + .05, nw[2] + .5); } } }
+      else if (t.kind === 'drop' && at && u.carry === 'soil') { let n = u.load || 1, ok = 0; while (n-- > 0) if (w.drop(t.x, t.z)) ok++; if (ok) { c.carriedSoil -= u.load || 1; u.carry = null; u.load = 0; const nw = nearestWalkable(w, u.cell[0], u.cell[1], u.cell[2], 2); if (nw) { u.cell = nw; u.pos.set(nw[0] + .5, nw[1] + .05, nw[2] + .5); } } }
       else if (t.kind === 'forage' && at && !u.carry && t.pile.amount > 0) { t.pile.amount--; u.carry = t.pile.aphid ? 'dew' : 'food'; }
       else if (t.kind === 'home' && at && (u.carry === 'food' || u.carry === 'dew')) { c.food += u.carry === 'dew' ? 4 : 5; u.carry = null; }
       u.task = null; u.think = 0;
@@ -268,7 +302,7 @@ export class Game {
   // ---- army: squads follow orders, then fight what is near ----
   armyThink(u, T, dt) {
     const o = u.order;
-    if (o && o.kind === 'attack' && o.target.hp <= 0) u.order = null;
+    if (o && o.kind === 'attack' && o.target.hp <= 0) { u.order = o.resume || null; if (u.order) { u.path = null; u.repath = 0; } }
     let target = null;
     if (u.order && u.order.kind === 'attack') target = u.order.target;
     else if (!u.order || u.order.kind === 'amove') target = this.enemiesNear(u, u.order ? 9 : 6.5);

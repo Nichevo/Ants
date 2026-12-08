@@ -47,6 +47,11 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 - Defenses: spitter towers (shoot anything hostile in range) and hidden pit traps (one-shot damage and stun).
 - Wild insects: beetles wander and fight back (40 food when killed); wolf spiders hunt ants on the surface. New ones arrive over time.
 - The queen bites ants that reach her.
+- Hive chambers: stamp a nursery (eggs hatch 25% faster), granary (+250 food storage) or barracks (+3 squads); they work once dug out. You start with a granary, 500 food storage and 6 squads.
+- Underground fog: tunnels you have not explored look like solid soil; enemy digging you can't see shows as purple pings.
+- Plan mode slows time and turns on X-ray. Warbands save groups of squads.
+- Shieldhead squads of 3: slow and very tough.
+- Orders show the route for a moment; in X-ray, right-click goes to the tunnel under the cursor. Workers carry two soil pellets per trip.
 
 ### Controls
 
@@ -68,4 +73,7 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 | Z | Place the spoil heap |
 | Tab, [ and ] | Slice view and move the cut |
 | X / F | X-ray / fog of war |
-| Space, H | Pause, help |
+| Space | Plan mode (slow time, X-ray) |
+| P, H | Pause, help |
+| 5 | Hatch a shieldhead squad |
+| Ctrl+6..9 / 6..9 | Save / select a warband (twice jumps the camera) |

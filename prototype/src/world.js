@@ -21,13 +21,27 @@ export class World {
     this.waterChanged = true;
     this.r = rng(seed);
     this.food = [];               // food piles {x,y,z,amount}
+    this.known = new Uint8Array(this.N);   // underground cells your colony has mapped
+    this.fogOn = true;
     this.gen();
   }
   idx(x, y, z) { return x + W * (z + D * y); }
   inb(x, y, z) { return x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D; }
   get(x, y, z) { if (y < 0) return ROCK; return this.inb(x, y, z) ? this.vox[this.idx(x, y, z)] : AIR; }
   solid(x, y, z) { return this.get(x, y, z) !== AIR; }
-  shown(x, y, z) { return this.solid(x, y, z) && (this.slice === null || z <= this.slice || y < 0); }
+  // unmapped underground air is drawn as soil: you don't know a tunnel is there until your ants get near
+  unknown(x, y, z) { if (!this.fogOn || !this.inb(x, y, z)) return false; const i = this.idx(x, y, z); return this.vox[i] === AIR && !this.known[i] && y < this.surf[x + W * z]; }
+  shown(x, y, z) { return (this.solid(x, y, z) || this.unknown(x, y, z)) && (this.slice === null || z <= this.slice || y < 0); }
+  // map everything within r of a point; returns true if anything new was learned
+  explore(cx, cy, cz, r) {
+    let changed = false;
+    for (let x = Math.max(0, cx - r); x <= Math.min(W - 1, cx + r); x++) for (let y = Math.max(0, cy - r); y <= Math.min(H - 1, cy + r); y++) for (let z = Math.max(0, cz - r); z <= Math.min(D - 1, cz + r); z++) {
+      const i = this.idx(x, y, z); if (this.known[i]) continue;
+      if ((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2 > r * r) continue;
+      this.known[i] = 1; if (this.vox[i] === AIR && y < this.surf[x + W * z]) { changed = true; this.markDirty(x, y, z); }
+    }
+    return changed;
+  }
   wet(x, y, z) { return this.inb(x, y, z) ? this.water[this.idx(x, y, z)] : 0; }
   // Ants walk on any surface: an air cell touching solid ground, a wall or a ceiling. Glass walls are too slippery.
   walkable(x, y, z) {
@@ -165,7 +179,7 @@ export class World {
   }
 
   // ---- raycast through the grid (respects the slice) ----
-  raycast(o, d, maxT = 400) {
+  raycast(o, d, maxT = 400, hit = (x, y, z) => this.shown(x, y, z)) {
     let t0 = 0, t1 = maxT;
     for (const [ax, lo, hi] of [['x', 0, W], ['y', 0, H], ['z', 0, D]]) {
       if (Math.abs(d[ax]) < 1e-9) { if (o[ax] < lo || o[ax] > hi) return null; continue; }
@@ -181,7 +195,7 @@ export class World {
     let n = [0, 0, 0];
     for (let k = 0; k < 600; k++) {
       if (!this.inb(x, y, z)) { if (y < 0) return { x, y: 0, z, n: [0, 1, 0], floor: true }; return null; }
-      if (this.shown(x, y, z)) return { x, y, z, n };
+      if (hit(x, y, z)) return { x, y, z, n };
       if (tmx < tmy && tmx < tmz) { x += sx; tmx += tdx; n = [-sx, 0, 0]; }
       else if (tmy < tmz) { y += sy; tmy += tdy; n = [0, -sy, 0]; }
       else { z += sz; tmz += tdz; n = [0, 0, -sz]; }
@@ -225,14 +239,14 @@ export function buildChunk(world, cx, cy, cz) {
   };
   for (let x = cx * CS; x < Math.min(W, cx * CS + CS); x++) for (let y = cy * CS; y < Math.min(H, cy * CS + CS); y++) for (let z = cz * CS; z < Math.min(D, cz * CS + CS); z++) {
     if (!world.shown(x, y, z)) continue;
-    const m = world.vox[world.idx(x, y, z)];
+    const unk = world.unknown(x, y, z), m = unk ? CLAY : world.vox[world.idx(x, y, z)];
     for (const f of FACES) {
       const nx = x + f.n[0], ny = y + f.n[1], nz = z + f.n[2];
       if (world.shown(nx, ny, nz)) continue;
       if (ny < 0) continue;
       const v0 = pos.length / 3;
       const surfTop = f.n[1] === 1 && m === TOP && !world.solid(x, y + 1, z) && y >= world.surf[x + W * z] - 1;
-      tmpC.copy(surfTop ? grass : base[m]);
+      tmpC.copy(surfTop ? grass : base[m]); if (unk) tmpC.multiplyScalar(.97);
       const cut = world.slice !== null && f.n[2] === 1 && z === world.slice;
       const under = y < world.surf[x + W * z] - 1;
       // tunnel walls get a warm, lighter tint; the cut face is darker so holes in it read clearly
@@ -259,6 +273,7 @@ export function buildWater(world) {
     const w = wtr[i]; if (w < 0.04) continue;
     const y = (i / LAYER) | 0, x = i % W, z = ((i / W) | 0) % D;
     if (world.slice !== null && z > world.slice) continue;
+    if (world.unknown(x, y, z)) continue;
     const above = y < H - 1 ? wtr[i + LAYER] : 0, h = above > 0.04 ? 1 : Math.min(1, w);
     if (above < 0.04) quad([x, y + h, z + 1], [x + 1, y + h, z + 1], [x + 1, y + h, z], [x, y + h, z]);
     const side = (nx, nz) => { if (nx < 0 || nz < 0 || nx >= W || nz >= D) return true; if (world.slice !== null && nz > world.slice) return true; const j = world.idx(nx, y, nz); return world.vox[j] === AIR && wtr[j] < 0.04; };
@@ -281,10 +296,11 @@ export function buildTunnels(world) {
     const i = world.idx(x, y, z);
     if (world.vox[i] !== AIR || y >= world.surf[x + W * z]) continue;
     if (world.slice !== null && z > world.slice) continue;
+    if (world.unknown(x, y, z)) continue;
     c.copy(warm).lerp(deep, Math.min(1, (world.surf[x + W * z] - y) / 14));
     for (const f of FACES) {
       const nx = x + f.n[0], ny = y + f.n[1], nz = z + f.n[2];
-      if (!world.solid(nx, ny, nz) || (ny < 0)) continue;
+      if (!(world.solid(nx, ny, nz) || world.unknown(nx, ny, nz)) || (ny < 0)) continue;
       // face on the boundary toward the solid neighbour, facing into the tunnel
       const v0 = pos.length / 3, sh = .7 + .3 * f.s;
       for (const k of f.c) { pos.push(x + k[0], y + k[1], z + k[2]); nor.push(-f.n[0], -f.n[1], -f.n[2]); col.push(c.r * sh, c.g * sh, c.b * sh); }

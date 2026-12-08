@@ -11,7 +11,7 @@ export class EnemyAI {
     this.maxWorkers = opts.maxWorkers ?? 13;
     this.lastArmy = -99;
     this.maxArmy = opts.maxArmy ?? 42;           // army ants it keeps at most
-    this.raidSquads = []; this.maxTowers = opts.maxTowers ?? 2;
+    this.raidSquads = []; this.maxTowers = opts.maxTowers ?? 2; this.extraRooms = opts.extraRooms;
     this.firstAttack = opts.firstAttack ?? 210;   // seconds before it may launch its first raid
     this.raidSize = opts.raidSize ?? 12;
     this.waveGrowth = opts.waveGrowth ?? 4;          // army ants needed to raid
@@ -38,8 +38,18 @@ export class EnemyAI {
     if (!this.dugChamber && this.t > 40) {
       this.dugChamber = true; c.digShare = .3;
       const r = c.nest.royal, w = g.world;
-      for (let x = -3; x <= 3; x++) for (let y = 0; y <= 2; y++) for (let z = -2; z <= 2; z++) g.addJob(this.team, r[0] + x, r[1] + y, r[2] - 9 + z);
+      const cells = []; for (let x = -3; x <= 3; x++) for (let y = 0; y <= 2; y++) for (let z = -2; z <= 2; z++) cells.push([r[0] + x, r[1] + y, r[2] - 9 + z]);
+      g.planRoom(this.team, 'barracks', cells);
       for (let k = 0; k <= 6; k++) for (let y = 0; y <= 1; y++) g.addJob(this.team, r[0], r[1] + y, r[2] - 3 - k);
+    }
+    // later: a second barracks and a nursery beside the first one
+    if (this.dugChamber && !this.dug2 && this.t > 150 && this.extraRooms !== false) {
+      this.dug2 = true; const r = c.nest.royal, sx = r[0] < 48 ? 1 : -1;
+      for (const [k, type] of [[1, 'barracks'], [2, 'nursery']]) {
+        const cx = r[0] + sx * 8 * k, cells = []; for (let x = -3; x <= 3; x++) for (let y = 0; y <= 2; y++) for (let z = -2; z <= 2; z++) cells.push([cx + x, r[1] + y, r[2] - 9 + z]);
+        g.planRoom(this.team, type, cells);
+        for (let x = 0; x <= 8; x++) for (let y = 0; y <= 1; y++) g.addJob(this.team, cx - sx * x, r[1] + y, r[2] - 9);
+      }
     }
     // a couple of spitter towers guarding its entrance (paid for like yours)
     const towers = mine.filter(u => u.type === 'tower').length;
