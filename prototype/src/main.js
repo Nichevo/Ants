@@ -60,7 +60,7 @@ function newGame() {
   if (ants) for (const o of [...scene.children]) if (o.isInstancedMesh || o === ants.dropRing || ants.plants.includes(o)) scene.remove(o);
   game = new Game(7 + Math.floor(Math.random() * 1000));
   const diff = $('diff').value;
-  ai = new EnemyAI(game, 1, diff === 'easy' ? { bonus: 0, firstAttack: 300, raidSize: 10, armyEvery: 28, maxWorkers: 10, waveGrowth: 6, maxArmy: 30 } : diff === 'hard' ? { bonus: 1, firstAttack: 120, raidSize: 12, armyEvery: 0, maxWorkers: 16, maxArmy: 999 } : {});
+  ai = new EnemyAI(game, 1, diff === 'easy' ? { bonus: 0, firstAttack: 300, raidSize: 10, armyEvery: 28, maxWorkers: 10, waveGrowth: 6, maxArmy: 30, maxTowers: 1 } : diff === 'hard' ? { bonus: 1, firstAttack: 120, raidSize: 12, armyEvery: 0, maxWorkers: 16, maxArmy: 999 } : {});
   ants = new AntRenderer(scene); ants.setXray(xray);
   game.world.slice = sliceOn ? sliceZ : null;
   sel.clear(); $('over').style.display = 'none'; setLevel(game.colonies[0].nest.royal[1]);
@@ -124,11 +124,11 @@ function sideView() {
 }
 function setTool(t) { tool = t; tunnelStart = null; if (typeof ghost !== 'undefined') ghost.count = 0; for (const b of document.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === t); renderer.domElement.style.cursor = t === 'select' ? 'default' : 'crosshair'; }
 let fog = true, seen = new Set(), fogT = 0;
-const hiddenFn = u => (sliceOn && u.cell[2] > sliceZ && !sel.has(u.squad)) || (fog && u.team === 1 && !seen.has(u));
+const hiddenFn = u => (sliceOn && u.cell[2] > sliceZ && !sel.has(u.squad)) || (fog && u.team !== undefined && u.team !== 0 && !seen.has(u));
 // fog of war for units: you only see enemies near your own ants (scouts matter)
 function updateFog() {
   seen = new Set(); const mine = game.units.filter(u => u.team === 0);
-  for (const e of game.units) { if (e.team !== 1) continue; for (const m of mine) if (Math.abs(m.pos.x - e.pos.x) < 11 && m.pos.distanceToSquared(e.pos) < 121) { seen.add(e); break; } }
+  for (const e of game.units) { if (e.team === 0) continue; for (const m of mine) { const r = TYPES[m.type].sight || 11; if (Math.abs(m.pos.x - e.pos.x) < r && m.pos.distanceToSquared(e.pos) < r * r) { seen.add(e); break; } } }
 }
 function setFog(on) { fog = on; $('bFog').classList.toggle('on', on); }
 
@@ -206,12 +206,20 @@ function applyCells(cells, add) {
 const ghost = new THREE.InstancedMesh(new THREE.BoxGeometry(1.04, 1.04, 1.04), new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: .4, depthTest: false, depthWrite: false }), 4000);
 ghost.renderOrder = 8; ghost.frustumCulled = false; ghost.count = 0; scene.add(ghost);
 const gm = new THREE.Matrix4();
-function showGhost(cells) {
+function showGhost(cells, any = false) {
   let n = 0; const w = game.world;
-  for (const [x, y, z] of cells) { if (n >= 4000) break; if (!w.inb(x, y, z) || !diggable(w.vox[w.idx(x, y, z)])) continue; gm.makeTranslation(x + .5, y + .5, z + .5); ghost.setMatrixAt(n++, gm); }
+  for (const [x, y, z] of cells) { if (n >= 4000) break; if (!w.inb(x, y, z) || (!any && !diggable(w.vox[w.idx(x, y, z)]))) continue; gm.makeTranslation(x + .5, y + .5, z + .5); ghost.setMatrixAt(n++, gm); }
   ghost.count = n; ghost.instanceMatrix.needsUpdate = true;
 }
-function hoverPlan(cx, cy) { showGhost(DIG_TOOLS.includes(tool) ? planCells(digTarget(cx, cy)) : []); }
+function hoverPlan(cx, cy) {
+  if (tool === 'tower' || tool === 'trap') { const c = placeTarget(cx, cy); showGhost(c ? [c] : [], true); return; }
+  showGhost(DIG_TOOLS.includes(tool) ? planCells(digTarget(cx, cy)) : []);
+}
+// defenses go on floor cells (the air cell just above the ground you click)
+function placeTarget(cx, cy) {
+  const h = terrainHit(cx, cy); if (!h || h.floor || h.n[1] !== 1) return null;
+  return [h.x, h.y + 1, h.z];
+}
 
 // ---- mouse ----
 const cv = renderer.domElement, box = $('box');
@@ -245,6 +253,8 @@ const mouse = { x: 0, y: 0 };
 addEventListener('pointerup', e => {
   if (!drag) return; const d = drag; drag = null; box.style.display = 'none';
   if (DIG_TOOLS.includes(tool) || e.target !== cv && !d.moved) return;
+  if ((tool === 'tower' || tool === 'trap') && d.b === 0) { const c = placeTarget(e.clientX, e.clientY); if (c) { const err = game.build(0, tool, c); game.say(err || (tool === 'tower' ? 'Spitter tower built.' : 'Pit trap hidden. It fires once.')); } return; }
+  if ((tool === 'tower' || tool === 'trap') && d.b === 2) { setTool('select'); return; }
   if (tool === 'drop' && d.b === 0) { const h = terrainHit(e.clientX, e.clientY); if (h && !h.floor) { game.colonies[0].drop = { x: h.x, z: h.z }; game.say('Spoil heap moved. Workers will drop soil there.'); setTool('select'); } return; }
   if (d.b === 0) {
     if (!e.shiftKey) sel.clear();
@@ -254,7 +264,7 @@ addEventListener('pointerup', e => {
     } else { const u = unitAt(e.clientX, e.clientY, u => u.team === 0 && u.squad); if (u) sel.add(u.squad); }
     updateSel();
   } else if (d.b === 2 && !d.moved && sel.size) {
-    const foe = unitAt(e.clientX, e.clientY, u => u.team === 1);
+    const foe = unitAt(e.clientX, e.clientY, u => u.team !== 0);
     if (foe) { for (const s of sel) game.orderSquad(s, { kind: 'attack', target: foe }); marker(foe.pos, 0xff5040); return; }
     const h = terrainHit(e.clientX, e.clientY); if (!h) return;
     const c = nearestWalkable(game.world, h.x + h.n[0], h.y + h.n[1], h.z + h.n[2], 3); if (!c) return;
@@ -289,7 +299,8 @@ addEventListener('keydown', e => {
   else if (k === 'z') setTool(tool === 'drop' ? 'select' : 'drop');
   else if (k === 'escape') { setTool('select'); sel.clear(); updateSel(); $('help').style.display = 'none'; }
   else if (k === ' ') { e.preventDefault(); paused = !paused; $('bPause').textContent = paused ? '▶ Resume' : '❚❚ Pause'; }
-  else if (k === '1') hatch('worker'); else if (k === '2') hatch('soldier'); else if (k === '3') hatch('gunner');
+  else if (k === '1') hatch('worker'); else if (k === '2') hatch('soldier'); else if (k === '3') hatch('gunner'); else if (k === '4') hatch('scout');
+  else if (k === 'b') setTool(tool === 'tower' ? 'select' : 'tower'); else if (k === 'n') setTool(tool === 'trap' ? 'select' : 'trap');
   else if (k === '[' && sliceOn) setSlice(true, sliceZ - 1); else if (k === ']' && sliceOn) setSlice(true, sliceZ + 1);
   else if (k === 'h' || k === '?') $('help').style.display = $('help').style.display === 'none' ? 'flex' : 'none';
   else if (e.ctrlKey && k === 'a') { e.preventDefault(); sel = new Set(game.squads.filter(s => s.team === 0)); updateSel(); }
@@ -361,9 +372,9 @@ function hud() {
   const c = game.colonies[0], mine = game.units.filter(u => u.team === 0), foes = game.units.filter(u => u.team === 1);
   const cnt = t => mine.filter(u => u.type === t).length;
   $('food').textContent = Math.floor(c.food);
-  $('nW').textContent = cnt('worker'); $('nS').textContent = cnt('soldier'); $('nG').textContent = cnt('gunner');
+  $('nW').textContent = cnt('worker'); $('nS').textContent = cnt('soldier'); $('nG').textContent = cnt('gunner'); $('nSc').textContent = cnt('scout'); $('nT').textContent = cnt('tower');
   $('soil').textContent = c.carriedSoil; $('dugv').textContent = c.dug;
-  $('foes').textContent = foes.filter(u => u.type !== 'worker' && u.type !== 'queen' && !hiddenFn(u)).length;
+  $('foes').textContent = foes.filter(u => u.team === 1 && u.squad && !hiddenFn(u)).length; $('bugs').textContent = foes.filter(u => u.team === 2 && !hiddenFn(u)).length;
   const t = Math.floor(game.time); $('clock').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
   $('queue').innerHTML = c.queue.map((q, i) => `<span class="egg" title="${TYPES[q.type].label}">${q.type[0].toUpperCase()}${i === 0 ? `<i style="height:${100 * q.t / q.total}%"></i>` : ''}</span>`).join('') || '<i>No eggs. Spend food to hatch.</i>';
   document.querySelectorAll('[data-hatch]').forEach(b => b.disabled = c.food < TYPES[b.dataset.hatch].cost);

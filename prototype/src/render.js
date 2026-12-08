@@ -56,6 +56,37 @@ function makePlant(f) {
   g.position.set(f.x + .5, f.y, f.z + .5); g.userData.spots = spots; return g;
 }
 
+// Other insects are deliberately not ant-shaped: a round shelled beetle and an eight-legged spider.
+function beetleParts() {
+  const body = [
+    ell(.62, .36, .5, -.05, .42, 0),                    // shell (elytra)
+    ell(.24, .2, .34, .52, .34, 0),                     // pronotum
+    ell(.14, .12, .18, .74, .3, 0),                     // head
+    rod([.82, .3, .08], [1.02, .34, .2], .03), rod([.82, .3, -.08], [1.02, .34, -.2], .03),
+    rod([-.05, .78, 0], [-.05, .78, 0.001], .001),
+  ];
+  const seam = new THREE.BoxGeometry(1.2, .02, .03); seam.translate(-.05, .78, 0); body.push(seam);
+  const legs = ph => { const out = []; [.35, .05, -.25].forEach((x, i) => [1, -1].forEach(sd => { const f = ((i + (sd > 0 ? 0 : 1)) % 2 === ph) ? .14 : -.12; const hip = [x, .3, .3 * sd], knee = [x + f * .5, .4, .62 * sd], foot = [x + f, 0, .78 * sd]; out.push(rod(hip, knee, .045), rod(knee, foot, .035)); })); return out; };
+  const sc = g => { g.scale(1.25, 1.25, 1.25); return g; };
+  return { body: sc(mergeGeometries(body.map(strip))), legA: sc(mergeGeometries(legs(0).map(strip))), legB: sc(mergeGeometries(legs(1).map(strip))) };
+}
+function spiderParts() {
+  const body = [ell(.42, .34, .36, -.45, .5, 0), ell(.28, .2, .24, .12, .42, 0), ell(.07, .07, .07, .36, .5, .08), ell(.07, .07, .07, .36, .5, -.08),
+    rod([.36, .36, .06], [.5, .26, .07], .04), rod([.36, .36, -.06], [.5, .26, -.07], .04)];
+  const legs = ph => { const out = []; [.3, .17, .03, -.1].forEach((x, i) => [1, -1].forEach(sd => { const f = ((i + (sd > 0 ? 0 : 1)) % 2 === ph) ? .16 : -.14; const hip = [x, .42, .14 * sd], knee = [x + f * .4 + (1.5 - i) * .2, .85, .55 * sd], foot = [x + f + (1.5 - i) * .45, 0, .95 * sd]; out.push(rod(hip, knee, .035), rod(knee, foot, .025)); })); return out; };
+  const sc = g => { g.scale(1.15, 1.15, 1.15); return g; };
+  return { body: sc(mergeGeometries(body.map(strip))), legA: sc(mergeGeometries(legs(0).map(strip))), legB: sc(mergeGeometries(legs(1).map(strip))) };
+}
+// Spitter tower: a clay mound with a gunner's head and nozzle on top.
+function towerParts() {
+  const mound = new THREE.CylinderGeometry(.45, 1.1, 1.3, 10, 1); mound.translate(0, .65, 0);
+  const rim = new THREE.TorusGeometry(.42, .1, 6, 12); rim.rotateX(Math.PI / 2); rim.translate(0, 1.3, 0);
+  const head = ell(.28, .26, .3, .05, 1.5, 0), noz = rod([.2, 1.55, 0], [.62, 1.62, 0], .07);
+  const nothing = new THREE.BoxGeometry(.001, .001, .001);
+  return { body: mergeGeometries([mound, rim, head, noz].map(strip)), legA: strip(nothing), legB: strip(nothing.clone()) };
+}
+const SPECIAL = { beetle: beetleParts, spider: spiderParts, tower: towerParts };
+
 export class AntRenderer {
   constructor(scene) {
     this.scene = scene;
@@ -63,7 +94,7 @@ export class AntRenderer {
     this.legMat = new THREE.MeshStandardMaterial({ roughness: .6, color: 0xffffff });
     this.sets = {};
     for (const type of Object.keys(TYPES)) {
-      const p = antParts(type), n = type === 'queen' ? 4 : MAX;
+      const p = SPECIAL[type] ? SPECIAL[type]() : antParts(type), n = type === 'queen' ? 4 : type in SPECIAL ? 40 : MAX;
       const mk = (g, m) => { const im = new THREE.InstancedMesh(g, m, n); im.castShadow = true; im.frustumCulled = false; im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(im); return im; };
       this.sets[type] = { body: mk(p.body, this.mat), legA: mk(p.legA, this.legMat), legB: mk(p.legB, this.legMat) };
     }
@@ -74,6 +105,8 @@ export class AntRenderer {
     this.food = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.32, 0), new THREE.MeshStandardMaterial({ color: 0xe8c56a, roughness: .7, flatShading: true }), 600); this.food.frustumCulled = false; this.food.castShadow = true; scene.add(this.food);
     this.jobs = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 1.02, 1.02), new THREE.MeshBasicMaterial({ color: 0xffa640, transparent: true, opacity: .3, depthWrite: false, depthTest: false }), 3000); this.jobs.frustumCulled = false; this.jobs.renderOrder = 4; scene.add(this.jobs);
     this.shots = new THREE.InstancedMesh(new THREE.SphereGeometry(.14, 8, 6), new THREE.MeshBasicMaterial({ color: 0xb6ff3a }), 200); this.shots.frustumCulled = false; scene.add(this.shots);
+    const trapG = mergeGeometries([new THREE.CylinderGeometry(.9, .9, .06, 16), ...[0, 1, 2, 3, 4, 5].map(k => { const c = new THREE.ConeGeometry(.09, .45, 5); c.translate(Math.cos(k) * .45, .22, Math.sin(k) * .45); return c; })].map(strip));
+    this.traps = new THREE.InstancedMesh(trapG, new THREE.MeshStandardMaterial({ roughness: .9 }), 64); this.traps.frustumCulled = false; scene.add(this.traps);
     const dz = new THREE.RingGeometry(1.6, 2.1, 32); dz.rotateX(-Math.PI / 2);
     this.dropRing = new THREE.Mesh(dz, new THREE.MeshBasicMaterial({ color: 0xd9a35a, transparent: true, opacity: .8, depthTest: false })); this.dropRing.renderOrder = 6; scene.add(this.dropRing);
     const ag = new THREE.SphereGeometry(.17, 10, 8); ag.scale(1.3, .9, 1);
@@ -93,13 +126,15 @@ export class AntRenderer {
       const set = this.sets[u.type], i = counts[u.type]++;
       X.copy(u.fwd); Y.copy(u.up).normalize(); X.addScaledVector(Y, -X.dot(Y)); if (X.lengthSq() < 1e-4) X.set(1, 0, 0).addScaledVector(Y, -Y.x); X.normalize(); Z.crossVectors(X, Y);
       tmpM.makeBasis(X, Y, Z).setPosition(u.pos);
+      if (u.type === 'tower') { X.set(u.fwd.x, 0, u.fwd.z); if (X.lengthSq() < .01) X.set(1, 0, 0); X.normalize(); Y.set(0, 1, 0); Z.crossVectors(X, Y); tmpM.makeBasis(X, Y, Z).setPosition(u.pos); }
       if (u.type === 'queen') { tmpS.set(1, 1 + Math.sin(t * 2) * .03, 1); tmpM.scale(tmpS); }
       set.body.setMatrixAt(i, tmpM);
       const a = !u.moving || u.phase < .5;
       set.legA.setMatrixAt(i, a ? tmpM : ZERO); set.legB.setMatrixAt(i, a ? ZERO : tmpM);
-      C.copy(this.teamCols[u.team]);
+      const T = TYPES[u.type];
+      if (T.color) C.set(T.color); else if (u.type === 'tower') C.set(0x9a6a44).lerp(this.teamCols[u.team], .35); else C.copy(this.teamCols[u.team]);
       if (u.hitT && t - u.hitT < .12) C.setRGB(1, .9, .8);
-      set.body.setColorAt(i, C); C.multiplyScalar(.8); set.legA.setColorAt(i, C); set.legB.setColorAt(i, C);
+      set.body.setColorAt(i, C); C.multiplyScalar(u.type === 'spider' ? .7 : .8); set.legA.setColorAt(i, C); set.legB.setColorAt(i, C);
       if (sel.has(u.squad)) { tmpM.makeTranslation(u.pos.x, u.pos.y + .02, u.pos.z); this.rings.setMatrixAt(ri.n++, tmpM); }
       if (u.carry) {
         tmpP.copy(u.pos).addScaledVector(X, .55 * TYPES[u.type].s).addScaledVector(Y, .25);
@@ -137,6 +172,10 @@ export class AntRenderer {
       tmpM.makeTranslation(j.x + .5, j.y + .5, j.z + .5); this.jobs.setMatrixAt(ji++, tmpM);
     }
     this.jobs.count = ji; this.jobs.instanceMatrix.needsUpdate = true;
+    // your pit traps (enemies can't see them)
+    let ti = 0;
+    for (const t of game.traps) { if (t.team !== 0 || hidden({ cell: t.cell })) continue; tmpM.makeTranslation(t.cell[0] + .5, t.cell[1] + .03, t.cell[2] + .5); if (!t.armed) tmpM.scale(tmpS.set(1.4, 1, 1.4)); this.traps.setMatrixAt(ti, tmpM); this.traps.setColorAt(ti++, C.set(t.armed ? 0x3a2414 : 0xff6a3a)); }
+    this.traps.count = ti; this.traps.instanceMatrix.needsUpdate = true; if (this.traps.instanceColor) this.traps.instanceColor.needsUpdate = true;
     let si = 0;
     for (const s of game.shots) { tmpM.makeTranslation(s.p.x, s.p.y, s.p.z); this.shots.setMatrixAt(si++, tmpM); if (si >= 200) break; }
     this.shots.count = si; this.shots.instanceMatrix.needsUpdate = true;

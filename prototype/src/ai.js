@@ -11,7 +11,7 @@ export class EnemyAI {
     this.maxWorkers = opts.maxWorkers ?? 13;
     this.lastArmy = -99;
     this.maxArmy = opts.maxArmy ?? 42;           // army ants it keeps at most
-    this.raidSquads = [];
+    this.raidSquads = []; this.maxTowers = opts.maxTowers ?? 2;
     this.firstAttack = opts.firstAttack ?? 210;   // seconds before it may launch its first raid
     this.raidSize = opts.raidSize ?? 12;
     this.waveGrowth = opts.waveGrowth ?? 4;          // army ants needed to raid
@@ -41,9 +41,18 @@ export class EnemyAI {
       for (let x = -3; x <= 3; x++) for (let y = 0; y <= 2; y++) for (let z = -2; z <= 2; z++) g.addJob(this.team, r[0] + x, r[1] + y, r[2] - 9 + z);
       for (let k = 0; k <= 6; k++) for (let y = 0; y <= 1; y++) g.addJob(this.team, r[0], r[1] + y, r[2] - 3 - k);
     }
+    // a couple of spitter towers guarding its entrance (paid for like yours)
+    const towers = mine.filter(u => u.type === 'tower').length;
+    if (this.t > 70 && towers < (this.maxTowers ?? 2) && c.food > 90 && this.t - (this.lastTower || 0) > 40) {
+      const e = c.nest.entrance, w = g.world;
+      for (let k = 0; k < 12; k++) {
+        const x = e[0] + Math.round((Math.random() - .3) * 8) * -1, z = e[2] + Math.round((Math.random() - .5) * 10), y = w.top(x, z) + 1;
+        if (!g.build(this.team, 'tower', [x, y, z])) { this.lastTower = this.t; break; }
+      }
+    }
     // defend: any of your army near its nest gets attacked by idle squads
     const home = c.nest.royal, ent = c.nest.entrance;
-    const intruder = g.units.find(u => u.team !== this.team && u.type !== 'worker' && (dist(u.cell, home) < 16 || dist(u.cell, ent) < 12));
+    const intruder = g.units.find(u => u.team !== this.team && u.type !== 'worker' && u.type !== 'tower' && (dist(u.cell, home) < 16 || dist(u.cell, ent) < 12));
     if (intruder && !this.raiding) {
       for (const s of squads) if (!s.units.some(u => u.order && u.order.kind === 'attack')) g.orderSquad(s, { kind: 'attack', target: intruder });
       return;

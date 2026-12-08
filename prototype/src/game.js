@@ -7,9 +7,15 @@ export const TYPES = {
   worker: { hp: 10, spd: 3.4, dmg: 0, range: 0, cd: 1, cost: 10, time: 4, squad: 1, s: .8, head: 1, gaster: .9, label: 'Worker' },
   soldier: { hp: 40, spd: 2.8, dmg: 6, range: 1.6, cd: .9, cost: 60, time: 12, squad: 6, s: 1, head: 1.55, gaster: 1.05, label: 'Soldier squad' },
   gunner: { hp: 22, spd: 2.5, dmg: 5, range: 6, cd: 1.4, cost: 75, time: 14, squad: 6, s: .95, head: .95, gaster: 1.55, label: 'Acid gunner squad' },
+  scout: { hp: 14, spd: 5.2, dmg: 2, range: 1.4, cd: .8, cost: 30, time: 6, squad: 2, s: .72, head: .9, gaster: .75, label: 'Scout pair', sight: 20 },
+  tower: { hp: 120, spd: 0, dmg: 6, range: 8, cd: 1.5, cost: 50, s: 1, label: 'Spitter tower', sight: 10, food: 0 },
+  beetle: { hp: 170, spd: 1.5, dmg: 9, range: 2.2, cd: 1.3, s: 2.3, label: 'Beetle', food: 40, color: 0x2e6a52 },
+  spider: { hp: 95, spd: 3.4, dmg: 11, range: 2.2, cd: 1.1, s: 2, label: 'Wolf spider', food: 25, color: 0x6e5a44 },
   queen: { hp: 260, spd: 0, dmg: 0, range: 0, cd: 1, s: 1.5, head: 1.2, gaster: 2.5, label: 'Queen' },
 };
-export const TEAM_COLORS = [0x2b231e, 0xb3301c];
+export const TEAM_COLORS = [0x2b231e, 0xb3301c, 0x777777];
+export const WILD = 2;
+export const TRAP_COST = 20;
 
 let NEXT = 1;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -29,6 +35,29 @@ export class Game {
       c.queen = this.spawn(c.team, 'queen', c.nest.royal);
       for (let i = 0; i < 8; i++) this.spawn(c.team, 'worker', c.nest.royal);
       this.spawnSquad(c.team, 'soldier');
+    }
+    this.traps = []; this.wildT = 40;
+    this.spawnWild('beetle'); this.spawnWild('spider');
+  }
+  // wild insects arrive at the middle of the tank, away from both nests
+  spawnWild(type) {
+    const w = this.world, x = 40 + Math.floor(Math.random() * 16), z = Math.random() < .5 ? 8 + Math.floor(Math.random() * 8) : 48 + Math.floor(Math.random() * 8);
+    const c = nearestWalkable(w, x, w.top(x, z) + 1, z, 4); if (!c) return null;
+    const u = this.spawn(WILD, type, c); u.home = c.slice(); return u;
+  }
+  // defenses: towers are units that never move; traps are hidden spikes that fire once
+  build(team, kind, cell) {
+    const c = this.colonies[team], w = this.world;
+    if (!w.walkable(...cell) || !w.solid(cell[0], cell[1] - 1, cell[2])) return 'Needs flat ground.';
+    if (kind === 'tower') {
+      if (c.food < TYPES.tower.cost) return 'Not enough food for a spitter tower (50).';
+      if (this.units.some(u => u.type === 'tower' && dist(u.cell, cell) < 3)) return 'Too close to another tower.';
+      c.food -= TYPES.tower.cost; const t = this.spawn(team, 'tower', cell); t.cell = cell.slice(); t.pos.set(cell[0] + .5, cell[1], cell[2] + .5); return null;
+    }
+    if (kind === 'trap') {
+      if (c.food < TRAP_COST) return 'Not enough food for a pit trap (20).';
+      if (this.traps.some(t => dist(t.cell, cell) < 1.5)) return 'A trap is already there.';
+      c.food -= TRAP_COST; this.traps.push({ team, cell: cell.slice(), armed: true }); return null;
     }
   }
   say(msg) { this.log.unshift({ msg, t: this.time }); if (this.log.length > 5) this.log.pop(); }
@@ -88,6 +117,18 @@ export class Game {
       for (const [i, j] of c.jobs) if (!diggable(w.vox[i])) c.jobs.delete(i);
     }
     for (const u of this.units) this.tickUnit(u, dt);
+    // traps spring on the first enemy ant or insect that walks over them
+    for (const t of this.traps) {
+      if (!t.armed) continue;
+      for (const u of this.units) if (u.team !== t.team && u.type !== 'tower' && Math.abs(u.cell[0] - t.cell[0]) <= 1 && Math.abs(u.cell[1] - t.cell[1]) <= 1 && Math.abs(u.cell[2] - t.cell[2]) <= 1) {
+        t.armed = false; t.sprung = this.time;
+        for (const v of this.units) if (v.team !== t.team && v.type !== 'tower' && dist(v.cell, t.cell) < 2.6) { this.hurt(v, 30, null); v.stun = this.time + 3; }
+        if (t.team === 0) this.say('Pit trap sprung!'); break;
+      }
+    }
+    this.traps = this.traps.filter(t => t.armed || this.time - t.sprung < 4);
+    this.wildT -= dt;
+    if (this.wildT <= 0) { this.wildT = 75; const n = this.units.filter(u => u.team === WILD).length; if (n < 3) this.spawnWild(Math.random() < .5 ? 'beetle' : 'spider'); }
     // projectiles
     for (const s of this.shots) { const tp = s.target.pos, d = tp.clone().sub(s.p), l = d.length(); if (l < .4 || s.target.hp <= 0) { if (s.target.hp > 0) this.hurt(s.target, s.dmg, s.src); s.done = true; } else s.p.addScaledVector(d, Math.min(1, 14 * dt / l)); }
     this.shots = this.shots.filter(s => !s.done);
@@ -96,7 +137,8 @@ export class Game {
     if (dead.length) {
       for (const u of dead) {
         if (u.task && u.task.job) u.task.job.claim = null;
-        if (u.type !== 'worker') this.addFood(u.cell, u.type === 'queen' ? 20 : 2);
+        const fd = TYPES[u.type].food ?? (u.type === 'queen' ? 20 : u.type === 'worker' ? 0 : 2); if (fd) this.addFood(u.cell, fd);
+        if (u.team === WILD && u.killer === 0) this.say(TYPES[u.type].label + ' killed! It left ' + fd + ' food.');
         if (u.squad) u.squad.units = u.squad.units.filter(x => x !== u);
       }
       this.units = this.units.filter(u => u.hp > 0);
@@ -109,7 +151,7 @@ export class Game {
     if (near) near.amount += amount; else w.food.push({ x: cell[0], y: cell[1], z: cell[2], amount });
   }
   hurt(u, dmg, src) {
-    u.hp -= dmg; u.hitT = this.time;
+    u.hp -= dmg; u.hitT = this.time; if (src) { u.killer = src.team; if (u.team === WILD) u.aggro = src; }
     if (u.type === 'queen' && u.team === 0 && (!this.lastQ || this.time - this.lastQ > 8)) { this.lastQ = this.time; this.say('Your queen is under attack!'); }
     // the hit unit and its squad fight back
     if (src && src.hp > 0 && u.type !== 'worker' && u.type !== 'queen' && (!u.order || u.order.kind !== 'move')) {
@@ -133,7 +175,10 @@ export class Game {
       if (u.cd <= 0) { const e = this.enemiesNear(u, 2.2); if (e) { u.cd = 1; this.hurt(e, 5, u); } }
       return;
     }
+    if (u.type === 'tower') { if (u.cd <= 0) { const e = this.enemiesNear(u, T.range); if (e) { u.cd = T.cd; u.fwd.copy(e.pos).sub(u.pos).setY(0).normalize(); this.shots.push({ p: u.pos.clone().add(new THREE.Vector3(0, 1.6, 0)), target: e, dmg: T.dmg, src: u }); } } return; }
+    if (u.stun && this.time < u.stun) { u.moving = false; return; }
     if (u.type === 'worker') this.workerThink(u, col, dt);
+    else if (u.team === WILD) this.wildThink(u, T, dt);
     else this.armyThink(u, T, dt);
     this.move(u, T, dt);
   }
@@ -197,6 +242,28 @@ export class Game {
     if (pile && this.go(u, [pile.x, pile.y, pile.z], 1.6)) u.task = { kind: 'forage', pile };
   }
   exposed(j) { const w = this.world; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) if (w.walkable(j.x + dx, j.y + dy, j.z + dz)) return true; return false; }
+
+  // ---- wild insects: beetles graze and fight back; spiders hunt ants on the surface ----
+  wildThink(u, T, dt) {
+    const w = this.world;
+    let tgt = u.aggro && u.aggro.hp > 0 && u.pos.distanceTo(u.aggro.pos) < 14 ? u.aggro : null;
+    if (!tgt && u.type === 'spider') {
+      let bd = 13;
+      for (const o of this.units) { if (o.team === WILD || o.type === 'tower' || o.type === 'queen') continue; if (o.cell[1] < w.surf[o.cell[0] + W * o.cell[2]] - 2) continue; const d = u.pos.distanceTo(o.pos); if (d < bd) { bd = d; tgt = o; } }
+    }
+    if (tgt) {
+      const d = u.pos.distanceTo(tgt.pos);
+      if (d <= T.range) { u.path = null; u.fwd.lerp(tgt.pos.clone().sub(u.pos).normalize(), .3); if (u.cd <= 0) { u.cd = T.cd; this.hurt(tgt, T.dmg, u); } }
+      else if (u.repath <= 0) { u.repath = 1; this.go(u, tgt.cell, T.range * .7); }
+      return;
+    }
+    u.aggro = null;
+    if ((!u.path || u.pi >= u.path.length) && u.think <= 0) {
+      u.think = 3 + Math.random() * 5;
+      const x = Math.max(2, Math.min(W - 3, u.home[0] + Math.round((Math.random() - .5) * 26))), z = Math.max(2, Math.min(D - 3, u.home[2] + Math.round((Math.random() - .5) * 20)));
+      const c = nearestWalkable(w, x, w.top(x, z) + 1, z, 3); if (c && w.wet(...c) < .1) this.go(u, c, 1);
+    }
+  }
 
   // ---- army: squads follow orders, then fight what is near ----
   armyThink(u, T, dt) {
