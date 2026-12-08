@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Undersoil prototype v0</title>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<style>
+  :root { --bg: rgba(24,20,17,.86); --ink: #f2e8da; --dim: #b8a892; --acc: #e9b25c; --line: rgba(255,230,200,.14); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1d1a17; color: var(--ink); font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none; }
+  canvas { display: block; }
+  .panel { position: fixed; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(6px); }
+  #top { top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 18px; align-items: center; padding: 8px 16px; white-space: nowrap; }
+  #top b { font-size: 15px; } #top .k { color: var(--dim); margin-right: 4px; }
+  #side { position: fixed; top: 10px; right: 10px; width: 250px; display: flex; flex-direction: column; gap: 10px; }
+  #side .panel { position: static; }
+  h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--acc); }
+  button { font: inherit; color: var(--ink); background: #3a2f26; border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #4d3e31; } button:disabled { opacity: .4; cursor: default; }
+  button.on { background: #7a5a2c; border-color: var(--acc); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .hatch { display: grid; grid-template-columns: 1fr; gap: 5px; }
+  .hatch button { display: flex; justify-content: space-between; text-align: left; }
+  .hatch small { color: var(--dim); }
+  #queue { display: flex; gap: 4px; min-height: 26px; align-items: center; color: var(--dim); }
+  .egg { position: relative; width: 20px; height: 26px; border-radius: 50%; background: #efe3c8; color: #3a2f26; font-weight: 700; font-size: 11px; display: grid; place-items: center; overflow: hidden; }
+  .egg i { position: absolute; left: 0; bottom: 0; width: 100%; background: rgba(233,178,92,.65); }
+  input[type=range] { width: 100%; accent-color: var(--acc); }
+  #sel { left: 10px; bottom: 10px; width: 270px; }
+  .sq { display: flex; gap: 6px; align-items: center; margin: 3px 0; } .sq b { width: 64px; }
+  .bar { flex: 1; height: 6px; background: #000a; border-radius: 3px; overflow: hidden; } .bar i { display: block; height: 100%; background: #7dff6a; }
+  #log { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); text-align: center; text-shadow: 0 1px 3px #000; font-size: 14px; pointer-events: none; }
+  #box { position: fixed; border: 1px solid #7dff6a; background: rgba(125,255,106,.08); display: none; pointer-events: none; }
+  .qbar { position: fixed; left: 0; top: 0; width: 100px; pointer-events: none; font-size: 10px; text-align: center; text-shadow: 0 1px 2px #000; }
+  .qbar b { display: block; height: 5px; background: #000a; border-radius: 3px; overflow: hidden; } .qbar i { display: block; height: 100%; background: #7dff6a; } .qbar.t1 i { background: #ff5a3c; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,8,6,.6); z-index: 10; }
+  .card { background: #2a221c; border: 1px solid var(--line); border-radius: 14px; padding: 22px 26px; max-width: 640px; box-shadow: 0 20px 60px #000a; }
+  .card h1 { margin: 0 0 4px; font-size: 22px; } .card p { color: var(--dim); margin: 4px 0 12px; }
+  .card table { border-collapse: collapse; width: 100%; font-size: 13px; } .card td { padding: 3px 8px 3px 0; vertical-align: top; } .card td:first-child { color: var(--acc); white-space: nowrap; font-weight: 600; }
+  .card .go { margin-top: 14px; padding: 9px 18px; font-size: 15px; background: #7a5a2c; border-color: var(--acc); }
+  select { font: inherit; background: #3a2f26; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px; }
+  .hint { color: var(--dim); font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="top" class="panel">
+  <span><span class="k">Food</span><b id="food">0</b></span>
+  <span><span class="k">Workers</span><b id="nW">0</b></span>
+  <span><span class="k">Soldiers</span><b id="nS">0</b></span>
+  <span><span class="k">Gunners</span><b id="nG">0</b></span>
+  <span title="Soil pellets being carried to the spoil heap"><span class="k">Soil carried</span><b id="soil">0</b></span>
+  <span><span class="k">Dug</span><b id="dugv">0</b></span>
+  <span><span class="k" title="Enemy soldiers and gunners your ants can see right now">Enemies seen</span><b id="foes">0</b></span>
+  <span><b id="clock">0:00</b></span>
+  <button id="bPause">❚❚ Pause</button><button id="bSpeed">1×</button><button id="bHelp">?</button>
+</div>
+
+<div id="side">
+  <div class="panel">
+    <h3>Queen</h3>
+    <div class="hatch">
+      <button data-hatch="worker"><span>Worker <small>[1]</small></span><small>10 food</small></button>
+      <button data-hatch="soldier"><span>Soldier squad ×6 <small>[2]</small></span><small>60 food</small></button>
+      <button data-hatch="gunner"><span>Acid gunner squad ×6 <small>[3]</small></span><small>75 food</small></button>
+    </div>
+    <div style="margin-top:8px" id="queue"></div>
+  </div>
+  <div class="panel">
+    <h3>Workers</h3>
+    <div class="row" style="justify-content:space-between"><span>Digging</span><span id="digv">50%</span></div>
+    <input type="range" id="dig" min="0" max="100" step="10" value="50">
+    <div class="hint">The rest forage for food. Diggers carry every pellet of soil to your spoil heap.</div>
+  </div>
+  <div class="panel">
+    <h3>Tools</h3>
+    <div class="row">
+      <button data-tool="select">Select</button>
+      <button data-tool="dig">Dig [G]</button>
+      <button data-tool="drop">Spoil heap [Z]</button>
+    </div>
+    <div class="row" style="justify-content:space-between;margin-top:6px"><span>Dig brush</span><span id="brushv">small</span></div>
+    <input type="range" id="brush" min="0" max="3" step="1" value="1">
+    <div class="row" style="margin-top:4px"><button id="bClearJobs">Clear dig marks</button></div>
+  </div>
+  <div class="panel">
+    <h3>View</h3>
+    <div class="row"><button id="bSlice">Slice [Tab]</button><button id="bXray">X-ray [X]</button><button id="bFog">Fog [F]</button></div>
+    <div class="row" style="justify-content:space-between;margin-top:6px"><span>Slice</span><span id="slzv">off</span></div>
+    <input type="range" id="slz" min="1" max="63" value="33">
+    <div class="row" style="margin-top:6px"><span>Enemy</span><select id="diff"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></div>
+  </div>
+</div>
+
+<div id="sel" class="panel"><h3>Selected</h3><div id="selinfo"></div></div>
+<div id="log"></div>
+<div id="box"></div>
+
+<div id="help" class="overlay">
+  <div class="card">
+    <h1>Undersoil, prototype v0</h1>
+    <p>Your black colony (left) and a red rival colony (right) share a glass antarium with a pond in the middle. Kill the red queen before it kills yours.</p>
+    <table>
+      <tr><td>Camera</td><td>WASD or arrows to pan, Q/E to turn, mouse wheel to zoom, middle-drag to orbit</td></tr>
+      <tr><td>Army</td><td>Left-click or drag a box to select squads (Shift adds, Ctrl+A selects all). Right-click ground to attack-move, Shift+right-click to move without fighting, right-click an enemy to attack it</td></tr>
+      <tr><td>Queen</td><td>Spend food to hatch workers (1), soldier squads (2) or acid gunner squads (3). Squads of 6 hatch together</td></tr>
+      <tr><td>Digging</td><td>Press G and paint soil with the left mouse button (right button erases). Workers dig the marked cells and carry every pellet to your spoil heap (Z to move it)</td></tr>
+      <tr><td>Underground</td><td>Tab toggles the slice view (cut the tank open; [ and ] move the cut). X toggles X-ray. Paint dig marks on the cut face to plan tunnels and chambers</td></tr>
+      <tr><td>Fog</td><td>You only see enemy ants that are near your own ants. F toggles fog for testing</td></tr>
+      <tr><td>Water</td><td>Dig a channel into the pond and the water flows in. Ants in deep water drown</td></tr>
+      <tr><td>Food</td><td>Workers gather crumbs (5 food a trip) and milk the two aphid plants for honeydew (4 a trip, it regrows)</td></tr>
+      <tr><td>Other</td><td>Space pauses, H shows this help. The red AI gets +0.5 food per second on Normal (none on Easy, +1.2 on Hard) and always knows where your queen is</td></tr>
+    </table>
+    <button class="go" id="play">Play</button>
+  </div>
+</div>
+<div id="over" class="overlay" style="display:none"><div class="card" style="text-align:center"><h1 id="overt"></h1><button class="go" id="again">Play again</button></div></div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
