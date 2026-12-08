@@ -199,7 +199,7 @@ const FACES = [
   { n: [0, 0, 1], c: [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]], s: .88 },
   { n: [0, 0, -1], c: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], s: .84 },
 ];
-const tmpC = new THREE.Color();
+const tmpC = new THREE.Color(), TUNNEL = new THREE.Color(0xffc58a);
 function hash(x, y, z) { let h = x * 374761393 + y * 668265263 + z * 2147483647; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) & 1023) / 1023; }
 
 export function buildChunk(world, cx, cy, cz) {
@@ -234,7 +234,11 @@ export function buildChunk(world, cx, cy, cz) {
       const surfTop = f.n[1] === 1 && m === TOP && !world.solid(x, y + 1, z) && y >= world.surf[x + W * z] - 1;
       tmpC.copy(surfTop ? grass : base[m]);
       const cut = world.slice !== null && f.n[2] === 1 && z === world.slice;
-      const sh = (cut ? .95 : f.s) * (0.92 + hash(x, y, z) * 0.16) * (y < world.surf[x + W * z] - 1 && !cut ? 0.8 : 1);
+      const under = y < world.surf[x + W * z] - 1;
+      // tunnel walls get a warm, lighter tint; the cut face is darker so holes in it read clearly
+      const wall = !cut && under && ny < world.surf[nx + W * Math.max(0, Math.min(D - 1, nz))] && !world.solid(nx, ny, nz);
+      if (wall) tmpC.lerp(TUNNEL, .45);
+      const sh = (cut ? .58 : f.s) * (0.92 + hash(x, y, z) * 0.16) * (wall ? 1.25 : under && !cut ? 0.8 : 1);
       for (const c of f.c) { pos.push(x + c[0], y + c[1], z + c[2]); nor.push(...f.n); col.push(tmpC.r * sh, tmpC.g * sh, tmpC.b * sh); }
       ind.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
       if (surfTop && hash(z, x, y) < .45 && world.wet(x, y + 1, z) < .05) tuft(x, y + 1, z, sh);
@@ -266,5 +270,31 @@ export function buildWater(world) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(ind); g.computeVertexNormals();
+  return g;
+}
+
+// Tunnels as shapes: the walls of every underground air pocket, for the X-ray view.
+export function buildTunnels(world) {
+  const pos = [], nor = [], col = [], ind = [];
+  const warm = new THREE.Color(0xffb35c), deep = new THREE.Color(0xff7a3a), c = new THREE.Color();
+  for (let y = 1; y < H; y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    const i = world.idx(x, y, z);
+    if (world.vox[i] !== AIR || y >= world.surf[x + W * z]) continue;
+    if (world.slice !== null && z > world.slice) continue;
+    c.copy(warm).lerp(deep, Math.min(1, (world.surf[x + W * z] - y) / 14));
+    for (const f of FACES) {
+      const nx = x + f.n[0], ny = y + f.n[1], nz = z + f.n[2];
+      if (!world.solid(nx, ny, nz) || (ny < 0)) continue;
+      // face on the boundary toward the solid neighbour, facing into the tunnel
+      const v0 = pos.length / 3, sh = .7 + .3 * f.s;
+      for (const k of f.c) { pos.push(x + k[0], y + k[1], z + k[2]); nor.push(-f.n[0], -f.n[1], -f.n[2]); col.push(c.r * sh, c.g * sh, c.b * sh); }
+      ind.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(ind);
   return g;
 }

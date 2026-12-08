@@ -72,7 +72,7 @@ export class AntRenderer {
     const dot = new THREE.SphereGeometry(.16, 8, 6);
     this.carry = new THREE.InstancedMesh(dot, new THREE.MeshStandardMaterial({ roughness: .8 }), MAX); this.carry.frustumCulled = false; this.carry.castShadow = true; scene.add(this.carry);
     this.food = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.32, 0), new THREE.MeshStandardMaterial({ color: 0xe8c56a, roughness: .7, flatShading: true }), 600); this.food.frustumCulled = false; this.food.castShadow = true; scene.add(this.food);
-    this.jobs = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 1.02, 1.02), new THREE.MeshBasicMaterial({ color: 0xffa640, transparent: true, opacity: .35, depthWrite: false }), 3000); this.jobs.frustumCulled = false; this.jobs.renderOrder = 4; scene.add(this.jobs);
+    this.jobs = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 1.02, 1.02), new THREE.MeshBasicMaterial({ color: 0xffa640, transparent: true, opacity: .3, depthWrite: false, depthTest: false }), 3000); this.jobs.frustumCulled = false; this.jobs.renderOrder = 4; scene.add(this.jobs);
     this.shots = new THREE.InstancedMesh(new THREE.SphereGeometry(.14, 8, 6), new THREE.MeshBasicMaterial({ color: 0xb6ff3a }), 200); this.shots.frustumCulled = false; scene.add(this.shots);
     const dz = new THREE.RingGeometry(1.6, 2.1, 32); dz.rotateX(-Math.PI / 2);
     this.dropRing = new THREE.Mesh(dz, new THREE.MeshBasicMaterial({ color: 0xd9a35a, transparent: true, opacity: .8, depthTest: false })); this.dropRing.renderOrder = 6; scene.add(this.dropRing);
@@ -83,7 +83,7 @@ export class AntRenderer {
   }
   setXray(on) {
     for (const s of Object.values(this.sets)) for (const m of Object.values(s)) m.renderOrder = on ? 3 : 0;
-    this.mat.depthTest = this.legMat.depthTest = !on; this.carry.material.depthTest = !on;
+    for (const m of [this.mat, this.legMat, this.carry.material]) { m.depthTest = !on; m.transparent = on; m.needsUpdate = true; }
   }
   update(game, sel, hidden, t) {
     const counts = {}, ri = { n: 0 }, ci = { n: 0 };

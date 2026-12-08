@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Game, TYPES } from './game.js';
 import { EnemyAI } from './ai.js';
-import { W, D, H, CS, diggable, buildChunk, buildWater } from './world.js';
+import { W, D, H, CS, diggable, buildChunk, buildWater, buildTunnels } from './world.js';
 import { nearestWalkable } from './path.js';
 import { AntRenderer } from './render.js';
 
@@ -56,13 +56,14 @@ let sel = new Set(), tool = 'select', paused = false, speed = 1, xray = false, s
 function newGame() {
   for (const m of chunks.values()) { scene.remove(m); m.geometry.dispose(); } chunks.clear();
   if (waterMesh) { scene.remove(waterMesh); waterMesh.geometry.dispose(); waterMesh = null; }
+  if (tunnelMesh) { scene.remove(tunnelMesh); tunnelMesh.geometry.dispose(); tunnelMesh = null; } tunnelDirty = true;
   if (ants) for (const o of [...scene.children]) if (o.isInstancedMesh || o === ants.dropRing || ants.plants.includes(o)) scene.remove(o);
   game = new Game(7 + Math.floor(Math.random() * 1000));
   const diff = $('diff').value;
   ai = new EnemyAI(game, 1, diff === 'easy' ? { bonus: 0, firstAttack: 240, raidSize: 14 } : diff === 'hard' ? { bonus: 1.2, firstAttack: 100, raidSize: 10 } : {});
   ants = new AntRenderer(scene); ants.setXray(xray);
   game.world.slice = sliceOn ? sliceZ : null;
-  sel.clear(); $('over').style.display = 'none';
+  sel.clear(); $('over').style.display = 'none'; setLevel(game.colonies[0].nest.royal[1]);
   // build all chunks up front
   while (game.world.dirty.size) rebuildSome(999);
   const e = game.colonies[0].nest.entrance;
@@ -77,8 +78,22 @@ function rebuildSome(max) {
     const [cx, cy, cz] = k.split(',').map(Number);
     if (cx * CS >= W || cy * CS >= H || cz * CS >= D) continue;
     const old = chunks.get(k); if (old) { scene.remove(old); old.geometry.dispose(); }
+    tunnelDirty = true;
     const m = new THREE.Mesh(buildChunk(w, cx, cy, cz), soilMat); m.castShadow = m.receiveShadow = true; chunks.set(k, m); scene.add(m);
   }
+}
+// X-ray tunnel shapes
+const tunnelMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x7a3a10, emissiveIntensity: .9, roughness: .6, transparent: true, opacity: .62, side: THREE.DoubleSide, depthWrite: true });
+let tunnelMesh = null, tunnelDirty = true, tunnelT = 0;
+function rebuildTunnels(dt) {
+  tunnelT -= dt;
+  if (!xray) { if (tunnelMesh) tunnelMesh.visible = false; return; }
+  if (tunnelDirty && tunnelT <= 0) {
+    tunnelDirty = false; tunnelT = .4;
+    if (tunnelMesh) { scene.remove(tunnelMesh); tunnelMesh.geometry.dispose(); }
+    tunnelMesh = new THREE.Mesh(buildTunnels(game.world), tunnelMat); tunnelMesh.renderOrder = 1; scene.add(tunnelMesh);
+  }
+  if (tunnelMesh) tunnelMesh.visible = true;
 }
 let waterT = 0;
 function rebuildWater(dt) {
@@ -98,10 +113,16 @@ function setSlice(on, z = sliceZ) {
   tank.children.forEach((m, i) => { if (i === 1) m.visible = !on; });
 }
 function setXray(on) {
-  xray = on; soilMat.transparent = on; soilMat.opacity = on ? .16 : 1; sun.castShadow = !on; soilMat.depthWrite = !on; soilMat.needsUpdate = true;
+  xray = on; soilMat.transparent = on; soilMat.opacity = on ? .07 : 1; sun.castShadow = !on; tunnelDirty = true; soilMat.depthWrite = !on; soilMat.needsUpdate = true;
   ants.setXray(on); $('bXray').classList.toggle('on', on);
 }
-function setTool(t) { tool = t; for (const b of document.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === t); renderer.domElement.style.cursor = t === 'select' ? 'default' : 'crosshair'; }
+// Side view: cut the tank open at your nest and look straight at the cut face
+function sideView() {
+  const n = game.colonies[0].nest, r = n.royal;
+  if (!sliceOn) setSlice(true, r[2] + 1);
+  controls.target.set(r[0] + 6, r[1] + 3, sliceZ); camera.position.set(r[0] + 6, r[1] + 9, sliceZ + 40); controls.update();
+}
+function setTool(t) { tool = t; tunnelStart = null; if (typeof ghost !== 'undefined') ghost.count = 0; for (const b of document.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === t); renderer.domElement.style.cursor = t === 'select' ? 'default' : 'crosshair'; }
 let fog = true, seen = new Set(), fogT = 0;
 const hiddenFn = u => (sliceOn && u.cell[2] > sliceZ && !sel.has(u.squad)) || (fog && u.team === 1 && !seen.has(u));
 // fog of war for units: you only see enemies near your own ants (scouts matter)
@@ -124,16 +145,73 @@ function unitAt(cx, cy, pred, r = 18) {
   for (const u of game.units) { if (!pred(u) || hiddenFn(u)) continue; const s = toScreen(u.pos); if (!s) continue; const d = Math.hypot(s[0] - cx, s[1] - cy); if (d < bd) { bd = d; best = u; } }
   return best;
 }
-function paint(hit, add) {
-  if (!hit || hit.floor) return;
-  const r = +$('brush').value;
-  for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) {
-    if (dx * dx + dy * dy + dz * dz > r * r + .5) continue;
-    const x = hit.x + dx, y = hit.y + dy, z = hit.z + dz;
-    if (!game.world.shown(x, y, z)) continue;
+// ---- dig planning ----
+// Where a dig tool points: the cut face in slice view, a depth plane in X-ray, else the ground you click.
+let digLevel = 12;
+const levelPlane = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6fd3ff, transparent: true, opacity: .12, depthWrite: false, side: THREE.DoubleSide }));
+const levelGrid = new THREE.GridHelper(Math.max(W, D), Math.max(W, D), 0x6fd3ff, 0x6fd3ff); levelGrid.material.transparent = true; levelGrid.material.opacity = .18; levelGrid.material.depthWrite = false;
+levelPlane.renderOrder = levelGrid.renderOrder = 2; scene.add(levelPlane, levelGrid);
+const DIG_TOOLS = ['dig', 'tunnel', 'chamber'];
+const usePlane = () => xray && !sliceOn;
+function setLevel(y) { digLevel = Math.max(1, Math.min(H - 2, y)); $('lvl').value = digLevel; $('lvlv').textContent = 'row ' + digLevel; }
+function digTarget(cx, cy) {
+  ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  if (usePlane()) {
+    const o = ray.ray.origin, d = ray.ray.direction; if (Math.abs(d.y) < 1e-4) return null;
+    const t = (digLevel + .5 - o.y) / d.y; if (t < 0) return null;
+    const x = Math.floor(o.x + d.x * t), z = Math.floor(o.z + d.z * t);
+    return game.world.inb(x, digLevel, z) ? [x, digLevel, z] : null;
+  }
+  const h = game.world.raycast(ray.ray.origin, ray.ray.direction);
+  return h && !h.floor ? [h.x, h.y, h.z] : null;
+}
+function brushCells(c) {
+  const r = +$('brush').value, out = [];
+  for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) if (dx * dx + dy * dy + dz * dz <= r * r + .5) out.push([c[0] + dx, c[1] + dy, c[2] + dz]);
+  return out;
+}
+function chamberCells(c) {
+  const size = +$('brush').value, rx = [2.5, 3.5, 4.5, 6][size], rz = rx * .75, ry = size > 1 ? 2.2 : 1.6, out = [];
+  // flat floor: the chamber sits on the clicked row and rises above it
+  for (let dx = -Math.ceil(rx); dx <= rx; dx++) for (let dz = -Math.ceil(rz); dz <= rz; dz++) for (let dy = 0; dy <= Math.ceil(ry); dy++)
+    if ((dx / rx) ** 2 + (dz / rz) ** 2 + (dy / (ry + .4)) ** 2 <= 1) out.push([c[0] + dx, c[1] + dy, c[2] + dz]);
+  return out;
+}
+function tunnelCells(a, b) {
+  const out = new Map(), n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 2));
+  for (let i = 0; i <= n; i++) {
+    const k = i / n, x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k, z = a[2] + (b[2] - a[2]) * k;
+    // 2 cells tall, 2 wide: room for ants going both ways
+    for (const [dx, dy, dz] of [[0, 0, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1], [1, 1, 0], [0, 1, 1]]) { const c = [Math.round(x) + dx, Math.round(y) + dy, Math.round(z) + dz]; out.set(c.join(), c); }
+  }
+  return [...out.values()];
+}
+let tunnelStart = null;
+function planCells(c) {
+  if (!c) return [];
+  if (tool === 'dig') return brushCells(c);
+  if (tool === 'chamber') return chamberCells(c);
+  if (tool === 'tunnel') return tunnelStart ? tunnelCells(tunnelStart, c) : [c];
+  return [];
+}
+function applyCells(cells, add) {
+  const w = game.world;
+  for (const [x, y, z] of cells) {
+    if (!w.inb(x, y, z)) continue;
+    if (tool === 'dig' && !usePlane() && !w.shown(x, y, z)) continue;   // brush paints what you can see
     if (add) game.addJob(0, x, y, z); else game.removeJob(0, x, y, z);
   }
 }
+// preview ghost of what the tool would mark
+const ghost = new THREE.InstancedMesh(new THREE.BoxGeometry(1.04, 1.04, 1.04), new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: .4, depthTest: false, depthWrite: false }), 4000);
+ghost.renderOrder = 8; ghost.frustumCulled = false; ghost.count = 0; scene.add(ghost);
+const gm = new THREE.Matrix4();
+function showGhost(cells) {
+  let n = 0; const w = game.world;
+  for (const [x, y, z] of cells) { if (n >= 4000) break; if (!w.inb(x, y, z) || !diggable(w.vox[w.idx(x, y, z)])) continue; gm.makeTranslation(x + .5, y + .5, z + .5); ghost.setMatrixAt(n++, gm); }
+  ghost.count = n; ghost.instanceMatrix.needsUpdate = true;
+}
+function hoverPlan(cx, cy) { showGhost(DIG_TOOLS.includes(tool) ? planCells(digTarget(cx, cy)) : []); }
 
 // ---- mouse ----
 const cv = renderer.domElement, box = $('box');
@@ -142,13 +220,23 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
   if (e.button === 1) return;
   drag = { x: e.clientX, y: e.clientY, b: e.button, moved: false };
-  if (tool === 'dig') paint(terrainHit(e.clientX, e.clientY), e.button === 0);
+  if (tool === 'dig') applyCells(planCells(digTarget(e.clientX, e.clientY)), e.button === 0);
+  else if (tool === 'chamber') { if (e.button === 0) { const c = planCells(digTarget(e.clientX, e.clientY)); applyCells(c, true); if (c.length) game.say('Chamber planned. Connect it with a tunnel (T) so workers can reach it.'); } else setTool('select'); }
+  else if (tool === 'tunnel') {
+    if (e.button === 2) { if (tunnelStart) tunnelStart = null; else setTool('select'); hoverPlan(e.clientX, e.clientY); return; }
+    const c = digTarget(e.clientX, e.clientY); if (!c) return;
+    if (!tunnelStart) tunnelStart = c;
+    else { applyCells(tunnelCells(tunnelStart, c), true); tunnelStart = e.shiftKey ? c : null; }
+    hoverPlan(e.clientX, e.clientY);
+  }
 });
 addEventListener('pointermove', e => {
   mouse.x = e.clientX; mouse.y = e.clientY;
+  if (e.target === cv) hoverPlan(e.clientX, e.clientY);
   if (!drag) return;
   if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true;
-  if (tool === 'dig') { paint(terrainHit(e.clientX, e.clientY), drag.b === 0); return; }
+  if (tool === 'dig') { applyCells(planCells(digTarget(e.clientX, e.clientY)), drag.b === 0); return; }
+  if (tool === 'tunnel' || tool === 'chamber') return;
   if (tool === 'select' && drag.b === 0 && drag.moved) {
     Object.assign(box.style, { display: 'block', left: Math.min(drag.x, e.clientX) + 'px', top: Math.min(drag.y, e.clientY) + 'px', width: Math.abs(e.clientX - drag.x) + 'px', height: Math.abs(e.clientY - drag.y) + 'px' });
   }
@@ -156,7 +244,7 @@ addEventListener('pointermove', e => {
 const mouse = { x: 0, y: 0 };
 addEventListener('pointerup', e => {
   if (!drag) return; const d = drag; drag = null; box.style.display = 'none';
-  if (tool === 'dig' || e.target !== cv && !d.moved) return;
+  if (DIG_TOOLS.includes(tool) || e.target !== cv && !d.moved) return;
   if (tool === 'drop' && d.b === 0) { const h = terrainHit(e.clientX, e.clientY); if (h && !h.floor) { game.colonies[0].drop = { x: h.x, z: h.z }; game.say('Spoil heap moved. Workers will drop soil there.'); setTool('select'); } return; }
   if (d.b === 0) {
     if (!e.shiftKey) sel.clear();
@@ -191,8 +279,13 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); keys[k] = true;
   if (k === 'tab') { e.preventDefault(); setSlice(!sliceOn); }
   else if (k === 'x') setXray(!xray);
-  else if (k === 'f') setFog(!fog);
+  else if (k === 'f' && !e.shiftKey) setFog(!fog);
+  else if (k === 'v') sideView();
   else if (k === 'g') setTool(tool === 'dig' ? 'select' : 'dig');
+  else if (k === 't') setTool(tool === 'tunnel' ? 'select' : 'tunnel');
+  else if (k === 'c') setTool(tool === 'chamber' ? 'select' : 'chamber');
+  else if (k === 'r' || k === 'pageup') { setLevel(digLevel + 1); hoverPlan(mouse.x, mouse.y); }
+  else if (k === 'f' && e.shiftKey || k === 'pagedown') { setLevel(digLevel - 1); hoverPlan(mouse.x, mouse.y); }
   else if (k === 'z') setTool(tool === 'drop' ? 'select' : 'drop');
   else if (k === 'escape') { setTool('select'); sel.clear(); updateSel(); $('help').style.display = 'none'; }
   else if (k === ' ') { e.preventDefault(); paused = !paused; $('bPause').textContent = paused ? '▶ Resume' : '❚❚ Pause'; }
@@ -212,6 +305,8 @@ $('bSlice').onclick = () => setSlice(!sliceOn);
 $('slz').oninput = e => setSlice(true, +e.target.value);
 $('bXray').onclick = () => setXray(!xray);
 $('bFog').onclick = () => setFog(!fog);
+$('bSide').onclick = () => sideView();
+$('lvl').oninput = e => setLevel(+e.target.value);
 $('bPause').onclick = () => { paused = !paused; $('bPause').textContent = paused ? '▶ Resume' : '❚❚ Pause'; };
 $('bSpeed').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; $('bSpeed').textContent = speed + '×'; };
 $('dig').oninput = e => { game.colonies[0].digShare = +e.target.value / 100; $('digv').textContent = e.target.value + '%'; };
@@ -247,7 +342,9 @@ function frame() {
 
   if (!paused && !game.over) { const st = dt * speed; for (let i = 0; i < speed; i++) { game.update(st / speed); ai.update(st / speed); } }
   fogT -= dt; if (fogT <= 0) { fogT = .25; updateFog(); }
-  rebuildSome(8); rebuildWater(dt);
+  rebuildSome(8); rebuildWater(dt); rebuildTunnels(dt);
+  levelPlane.visible = levelGrid.visible = usePlane() && DIG_TOOLS.includes(tool);
+  levelPlane.position.set(W / 2, digLevel + .5, D / 2); levelGrid.position.set(W / 2, digLevel + .52, D / 2);
   ants.update(game, sel, hiddenFn, game.time);
   for (const m of markers) { m.life -= dt; m.scale.setScalar(1 + (.8 - m.life) * 1.5); m.material.opacity = Math.max(0, m.life / .8); if (m.life <= 0) { scene.remove(m); m.geometry.dispose(); } }
   for (let i = markers.length - 1; i >= 0; i--) if (markers[i].life <= 0) markers.splice(i, 1);
@@ -279,5 +376,5 @@ $('diff').onchange = () => newGame();
 
 newGame(); setTool('select'); setFog(true);
 window.__game = () => game; window.__ai = () => ai;
-window.__ui = { setSlice: (o, z) => setSlice(o, z), setXray, sel: () => sel, cam: camera, controls };   // for debugging in the console
+window.__ui = { sideView, setSlice: (o, z) => setSlice(o, z), setXray, sel: () => sel, cam: camera, controls };   // for debugging in the console
 frame();
