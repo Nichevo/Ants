@@ -88,6 +88,7 @@
       <button data-tool="dig">Brush [G]</button>
       <button data-tool="tunnel">Tunnel [T]</button>
       <button data-tool="chamber">Chamber [C]</button>
+      <button data-tool="erase" title="Sweep over planned cells to remove them. Shift+click removes a whole connected section">Erase plan [K]</button>
       <button data-tool="drop">Spoil heap [Z]</button>
     </div>
     <div class="row" style="margin-top:6px">
@@ -99,7 +100,7 @@
     <div class="row" style="justify-content:space-between;margin-top:6px"><span>Dig depth (X-ray) [R / PgDn]</span><span id="lvlv">row 12</span></div>
     <input type="range" id="lvl" min="1" max="34" value="12">
     <div class="hint">Underground: in X-ray the tools aim at a depth grid; in slice view they aim at the cut face. Tunnel: click start, then end.</div>
-    <div class="row" style="margin-top:4px"><button id="bClearJobs">Clear dig marks</button></div>
+    <div class="row" style="margin-top:4px"><button id="bUndo">Undo [Ctrl+Z]</button><button id="bClearJobs">Clear all marks</button></div>
   </div>
   <div class="panel">
     <h3>View</h3>
@@ -110,7 +111,7 @@
   </div>
 </div>
 
-<div id="sel" class="panel"><h3>Selected</h3><div id="selinfo"></div></div>
+<div id="sel" class="panel"><h3>Selected</h3><div id="selinfo"></div><div class="row" style="margin-top:6px"><button id="bAtk" title="Next right-click is an attack-move (or hold Ctrl)">Attack-move [Ctrl]</button><button id="bRetreat" title="Selected squads (or all) run back to the nest, ignoring enemies">Fall back [Backspace]</button></div></div>
 <div id="log"></div>
 <div id="box"></div>
 
@@ -120,9 +121,9 @@
     <p>Your black colony (left) and a red rival colony (right) share a glass antarium with a pond in the middle. Kill the red queen before it kills yours.</p>
     <table>
       <tr><td>Camera</td><td>WASD or arrows to pan, Q/E to turn, mouse wheel to zoom, middle-drag to orbit</td></tr>
-      <tr><td>Army</td><td>Left-click or drag a box to select squads (Shift adds, Ctrl+A selects all). Right-click ground to attack-move, Shift+right-click to move without fighting, right-click an enemy to attack it</td></tr>
+      <tr><td>Army</td><td>Left-click or drag a box to select squads (Shift adds, Ctrl+A selects all). Right-click ground to move (they ignore enemies until they arrive, so this is how you back off). Ctrl+right-click to attack-move (fight anything on the way). Right-click an enemy to attack it. Backspace pulls squads back to the nest</td></tr>
       <tr><td>Queen</td><td>Spend food to hatch workers (1), soldier squads (2) or acid gunner squads (3). Squads of 6 hatch together</td></tr>
-      <tr><td>Digging</td><td>G brush (left paints, right erases), T tunnel (click start, then end), C chamber stamp. A blue ghost previews the cells. Underground: turn on X-ray and the tools aim at a depth grid (R raises it, PgDn lowers it), or click the cut face in slice view. Workers dig the marked cells and carry every pellet to your spoil heap (Z to move it)</td></tr>
+      <tr><td>Digging</td><td>G brush (left paints, right erases), T tunnel (click start, then end), C chamber stamp. A blue ghost previews the cells. K is the eraser: sweep over planned cells (red ghost) to remove just those, or Shift+click to remove a whole connected tunnel or chamber. Ctrl+Z undoes the last plan change. Underground: turn on X-ray and the tools aim at a depth grid (R raises it, PgDn lowers it), or click the cut face in slice view. Workers dig the marked cells and carry every pellet to your spoil heap (Z to move it)</td></tr>
       <tr><td>Underground</td><td>Tab toggles the slice view (cut the tank open; [ and ] move the cut). X toggles X-ray, which shows every tunnel and chamber as a glowing shape. V jumps to a side view of your nest. Paint dig marks on the cut face to plan tunnels and chambers</td></tr>
       <tr><td>Defenses</td><td>B places a spitter tower (50 food, shoots anything hostile within 8 cells). N hides a pit trap (20 food, springs once on the first enemy: 30 damage and a 3 second stun nearby). Place them on flat ground, inside your nest or outside</td></tr>
       <tr><td>Insects</td><td>Beetles wander and fight back when attacked; killing one leaves 40 food. Wolf spiders hunt ants on the surface. They attack either colony</td></tr>

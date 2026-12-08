@@ -51,6 +51,7 @@ for (const y of [-.2]) {
 let game, ai, ants, chunks = new Map(), waterMesh = null;
 const soilMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const waterMat = new THREE.MeshStandardMaterial({ color: 0x3f86b0, transparent: true, opacity: .62, roughness: .1, metalness: .1, depthWrite: false });
+let attackMode = false;
 let sel = new Set(), tool = 'select', paused = false, speed = 1, xray = false, sliceOn = false, sliceZ = 33;
 
 function newGame() {
@@ -194,13 +195,51 @@ function planCells(c) {
   if (tool === 'tunnel') return tunnelStart ? tunnelCells(tunnelStart, c) : [c];
   return [];
 }
+// every plan action is one undo step (a brush stroke counts as one)
+const undoStack = []; let batch = null;
+function newBatch() { batch = []; undoStack.push(batch); if (undoStack.length > 40) undoStack.shift(); }
 function applyCells(cells, add) {
-  const w = game.world;
+  const w = game.world, jobs = game.colonies[0].jobs;
+  if (!batch) newBatch();
   for (const [x, y, z] of cells) {
     if (!w.inb(x, y, z)) continue;
     if (tool === 'dig' && !usePlane() && !w.shown(x, y, z)) continue;   // brush paints what you can see
-    if (add) game.addJob(0, x, y, z); else game.removeJob(0, x, y, z);
+    const i = w.idx(x, y, z), had = jobs.has(i);
+    if (add) { game.addJob(0, x, y, z); if (!had && jobs.has(i)) batch.push([x, y, z, 1]); }
+    else if (had) { game.removeJob(0, x, y, z); batch.push([x, y, z, 0]); }
   }
+}
+function undo() {
+  while (undoStack.length && !undoStack[undoStack.length - 1].length) undoStack.pop();
+  const b = undoStack.pop(); if (!b) { game.say('Nothing to undo.'); return; }
+  for (const [x, y, z, added] of b) { if (added) game.removeJob(0, x, y, z); else game.addJob(0, x, y, z); }
+  batch = null; game.say('Undid the last dig plan change.');
+}
+// eraser: removes planned cells under the cursor on screen, however deep they are
+const eraseR = () => 14 + 12 * +$('brush').value;
+function eraseCells(cx, cy) {
+  const out = [], v = new THREE.Vector3();
+  for (const j of game.colonies[0].jobs.values()) {
+    if (sliceOn && j.z > sliceZ) continue;
+    v.set(j.x + .5, j.y + .5, j.z + .5).project(camera); if (v.z > 1) continue;
+    const sx = (v.x + 1) / 2 * innerWidth, sy = (1 - v.y) / 2 * innerHeight;
+    if (Math.hypot(sx - cx, sy - cy) < eraseR()) out.push([j.x, j.y, j.z]);
+  }
+  return out;
+}
+// Shift+click with the eraser removes the whole connected planned section under the cursor
+function eraseSection(cx, cy) {
+  const start = eraseCells(cx, cy); if (!start.length) return [];
+  const jobs = game.colonies[0].jobs, w = game.world, seen = new Set(), q = [start[0]], out = [];
+  seen.add(w.idx(...start[0]));
+  while (q.length) {
+    const c = q.pop(); out.push(c);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const n = [c[0] + dx, c[1] + dy, c[2] + dz]; if (!w.inb(...n)) continue; const i = w.idx(...n);
+      if (!seen.has(i) && jobs.has(i)) { seen.add(i); q.push(n); }
+    }
+  }
+  return out;
 }
 // preview ghost of what the tool would mark
 const ghost = new THREE.InstancedMesh(new THREE.BoxGeometry(1.04, 1.04, 1.04), new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: .4, depthTest: false, depthWrite: false }), 4000);
@@ -212,6 +251,8 @@ function showGhost(cells, any = false) {
   ghost.count = n; ghost.instanceMatrix.needsUpdate = true;
 }
 function hoverPlan(cx, cy) {
+  ghost.material.color.set(tool === 'erase' ? 0xff5a4a : 0x7fe0ff);
+  if (tool === 'erase') { showGhost(keys['shift'] ? eraseSection(cx, cy) : eraseCells(cx, cy), true); return; }
   if (tool === 'tower' || tool === 'trap') { const c = placeTarget(cx, cy); showGhost(c ? [c] : [], true); return; }
   showGhost(DIG_TOOLS.includes(tool) ? planCells(digTarget(cx, cy)) : []);
 }
@@ -228,6 +269,8 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
   if (e.button === 1) return;
   drag = { x: e.clientX, y: e.clientY, b: e.button, moved: false };
+  if (DIG_TOOLS.includes(tool) || tool === 'erase') newBatch();
+  if (tool === 'erase') { applyCells(e.shiftKey ? eraseSection(e.clientX, e.clientY) : eraseCells(e.clientX, e.clientY), false); hoverPlan(e.clientX, e.clientY); return; }
   if (tool === 'dig') applyCells(planCells(digTarget(e.clientX, e.clientY)), e.button === 0);
   else if (tool === 'chamber') { if (e.button === 0) { const c = planCells(digTarget(e.clientX, e.clientY)); applyCells(c, true); if (c.length) game.say('Chamber planned. Connect it with a tunnel (T) so workers can reach it.'); } else setTool('select'); }
   else if (tool === 'tunnel') {
@@ -244,6 +287,7 @@ addEventListener('pointermove', e => {
   if (!drag) return;
   if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true;
   if (tool === 'dig') { applyCells(planCells(digTarget(e.clientX, e.clientY)), drag.b === 0); return; }
+  if (tool === 'erase') { applyCells(eraseCells(e.clientX, e.clientY), false); return; }
   if (tool === 'tunnel' || tool === 'chamber') return;
   if (tool === 'select' && drag.b === 0 && drag.moved) {
     Object.assign(box.style, { display: 'block', left: Math.min(drag.x, e.clientX) + 'px', top: Math.min(drag.y, e.clientY) + 'px', width: Math.abs(e.clientX - drag.x) + 'px', height: Math.abs(e.clientY - drag.y) + 'px' });
@@ -251,8 +295,8 @@ addEventListener('pointermove', e => {
 });
 const mouse = { x: 0, y: 0 };
 addEventListener('pointerup', e => {
-  if (!drag) return; const d = drag; drag = null; box.style.display = 'none';
-  if (DIG_TOOLS.includes(tool) || e.target !== cv && !d.moved) return;
+  if (!drag) return; const d = drag; drag = null; box.style.display = 'none'; batch = null;
+  if (DIG_TOOLS.includes(tool) || tool === 'erase' || e.target !== cv && !d.moved) return;
   if ((tool === 'tower' || tool === 'trap') && d.b === 0) { const c = placeTarget(e.clientX, e.clientY); if (c) { const err = game.build(0, tool, c); game.say(err || (tool === 'tower' ? 'Spitter tower built.' : 'Pit trap hidden. It fires once.')); } return; }
   if ((tool === 'tower' || tool === 'trap') && d.b === 2) { setTool('select'); return; }
   if (tool === 'drop' && d.b === 0) { const h = terrainHit(e.clientX, e.clientY); if (h && !h.floor) { game.colonies[0].drop = { x: h.x, z: h.z }; game.say('Spoil heap moved. Workers will drop soil there.'); setTool('select'); } return; }
@@ -268,12 +312,12 @@ addEventListener('pointerup', e => {
     if (foe) { for (const s of sel) game.orderSquad(s, { kind: 'attack', target: foe }); marker(foe.pos, 0xff5040); return; }
     const h = terrainHit(e.clientX, e.clientY); if (!h) return;
     const c = nearestWalkable(game.world, h.x + h.n[0], h.y + h.n[1], h.z + h.n[2], 3); if (!c) return;
-    const squads = [...sel];
+    const squads = [...sel], am = e.ctrlKey || e.altKey || attackMode; attackMode = false; $('bAtk').classList.remove('on');
     squads.forEach((s, i) => {
       const off = squads.length > 1 ? nearestWalkable(game.world, c[0] + ((i % 3) - 1) * 3, c[1], c[2] + (Math.floor(i / 3) - .5) * 3, 3) || c : c;
-      game.orderSquad(s, { kind: e.shiftKey ? 'move' : 'amove', cell: off });
+      game.orderSquad(s, { kind: am ? 'amove' : 'move', cell: off });
     });
-    marker(new THREE.Vector3(c[0] + .5, c[1] + .2, c[2] + .5), e.shiftKey ? 0x7dd6ff : 0x9dff6a);
+    marker(new THREE.Vector3(c[0] + .5, c[1] + .2, c[2] + .5), am ? 0xff9a40 : 0x7dd6ff);
   }
 });
 const markers = [];
@@ -287,7 +331,8 @@ const keys = {};
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
   const k = e.key.toLowerCase(); keys[k] = true;
-  if (k === 'tab') { e.preventDefault(); setSlice(!sliceOn); }
+  if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); }
+  else if (k === 'tab') { e.preventDefault(); setSlice(!sliceOn); }
   else if (k === 'x') setXray(!xray);
   else if (k === 'f' && !e.shiftKey) setFog(!fog);
   else if (k === 'v') sideView();
@@ -297,6 +342,8 @@ addEventListener('keydown', e => {
   else if (k === 'r' || k === 'pageup') { setLevel(digLevel + 1); hoverPlan(mouse.x, mouse.y); }
   else if (k === 'f' && e.shiftKey || k === 'pagedown') { setLevel(digLevel - 1); hoverPlan(mouse.x, mouse.y); }
   else if (k === 'z') setTool(tool === 'drop' ? 'select' : 'drop');
+  else if (k === 'backspace' || k === 'home') { e.preventDefault(); retreat(); }
+  else if (k === 'delete' || k === 'k') setTool(tool === 'erase' ? 'select' : 'erase');
   else if (k === 'escape') { setTool('select'); sel.clear(); updateSel(); $('help').style.display = 'none'; }
   else if (k === ' ') { e.preventDefault(); paused = !paused; $('bPause').textContent = paused ? '▶ Resume' : '❚❚ Pause'; }
   else if (k === '1') hatch('worker'); else if (k === '2') hatch('soldier'); else if (k === '3') hatch('gunner'); else if (k === '4') hatch('scout');
@@ -307,6 +354,12 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+// pull the selected squads (or every squad if none is selected) back to the nest entrance, ignoring enemies
+function retreat() {
+  const squads = sel.size ? [...sel] : game.squads.filter(s => s.team === 0), en = game.colonies[0].nest.entrance;
+  squads.forEach((s, i) => { const c = nearestWalkable(game.world, en[0] + 3 + (i % 3) * 2, en[1] + 1, en[2] - 2 + Math.floor(i / 3) * 2, 4) || en; game.orderSquad(s, { kind: 'move', cell: c }); });
+  if (squads.length) game.say('Squads falling back to the nest.');
+}
 function hatch(type) { if (!game.hatch(0, type)) game.say(game.colonies[0].queue.length >= 5 ? 'The queen is busy (5 eggs queued).' : 'Not enough food for ' + TYPES[type].label.toLowerCase() + '.'); }
 
 // ---- HUD wiring ----
@@ -317,6 +370,8 @@ $('slz').oninput = e => setSlice(true, +e.target.value);
 $('bXray').onclick = () => setXray(!xray);
 $('bFog').onclick = () => setFog(!fog);
 $('bSide').onclick = () => sideView();
+$('bRetreat').onclick = () => retreat();
+$('bAtk').onclick = () => { attackMode = !attackMode; $('bAtk').classList.toggle('on', attackMode); };
 $('lvl').oninput = e => setLevel(+e.target.value);
 $('bPause').onclick = () => { paused = !paused; $('bPause').textContent = paused ? '▶ Resume' : '❚❚ Pause'; };
 $('bSpeed').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; $('bSpeed').textContent = speed + '×'; };
@@ -325,7 +380,8 @@ $('brush').oninput = e => { $('brushv').textContent = ['1 cell', 'small', 'mediu
 $('bHelp').onclick = () => { $('help').style.display = 'flex'; };
 $('play').onclick = () => { $('help').style.display = 'none'; };
 $('again').onclick = () => newGame();
-$('bClearJobs').onclick = () => { game.colonies[0].jobs.clear(); game.say('All dig marks cleared.'); };
+$('bClearJobs').onclick = () => { const jobs = game.colonies[0].jobs; newBatch(); for (const j of jobs.values()) batch.push([j.x, j.y, j.z, 0]); jobs.clear(); batch = null; game.say('All dig marks cleared (Ctrl+Z brings them back).'); };
+$('bUndo').onclick = () => undo();
 function updateSel() {
   const s = [...sel].filter(q => q.units.length); sel = new Set(s);
   if (!s.length) { $('selinfo').innerHTML = '<i>No squad selected. Click or drag-box your soldiers.</i>'; return; }

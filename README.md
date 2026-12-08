@@ -54,12 +54,15 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 | --- | --- |
 | WASD / arrows, Q/E, wheel, middle-drag | Pan, turn, zoom, orbit |
 | Left click / drag box | Select squads (Shift adds, Ctrl+A all) |
-| Right click | Attack-move (Shift: move only; on an enemy: attack it) |
+| Right click | Move, ignoring enemies (Ctrl: attack-move; on an enemy: attack it) |
+| Backspace | Selected squads (or all) fall back to the nest |
 | 1 / 2 / 3 / 4 | Hatch worker / soldier squad / acid gunner squad / scout pair |
 | B / N | Place a spitter tower / pit trap |
 | G | Dig brush: left paints dig marks, right erases |
 | T | Tunnel tool: click start, then end (Shift keeps going) |
 | C | Chamber stamp (size from the brush slider) |
+| K / Delete | Eraser: sweep to remove planned cells, Shift+click removes a connected section |
+| Ctrl+Z | Undo the last dig plan change |
 | R / PgDn | Raise / lower the dig depth grid (dig tools aim at it in X-ray) |
 | V | Side view of your nest through the slice |
 | Z | Place the spoil heap |
