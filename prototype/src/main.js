@@ -1,7 +1,7 @@
 // Scene, camera, input and HUD for the Undersoil prototype.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Game, TYPES } from './game.js';
+import { Game, TYPES, ROOMS } from './game.js';
 import { EnemyAI } from './ai.js';
 import { W, D, H, CS, diggable, buildChunk, buildWater, buildTunnels } from './world.js';
 import { nearestWalkable } from './path.js';
@@ -61,9 +61,9 @@ function newGame() {
   if (ants) for (const o of [...scene.children]) if (o.isInstancedMesh || o === ants.dropRing || ants.plants.includes(o)) scene.remove(o);
   game = new Game(7 + Math.floor(Math.random() * 1000));
   const diff = $('diff').value;
-  ai = new EnemyAI(game, 1, diff === 'easy' ? { bonus: 0, firstAttack: 300, raidSize: 10, armyEvery: 28, maxWorkers: 10, waveGrowth: 6, maxArmy: 30, maxTowers: 1 } : diff === 'hard' ? { bonus: 1, firstAttack: 120, raidSize: 12, armyEvery: 0, maxWorkers: 16, maxArmy: 999 } : {});
+  ai = new EnemyAI(game, 1, diff === 'easy' ? { bonus: 0, firstAttack: 300, raidSize: 10, armyEvery: 28, maxWorkers: 10, waveGrowth: 6, maxArmy: 30, maxTowers: 1, extraRooms: false } : diff === 'hard' ? { bonus: 1, firstAttack: 120, raidSize: 12, armyEvery: 0, maxWorkers: 16, maxArmy: 999 } : {});
   ants = new AntRenderer(scene); ants.setXray(xray);
-  game.world.slice = sliceOn ? sliceZ : null;
+  game.world.slice = sliceOn ? sliceZ : null; game.world.fogOn = fog; for (const k in bands) delete bands[k]; drawBands(); setPlan(false);
   sel.clear(); $('over').style.display = 'none'; setLevel(game.colonies[0].nest.royal[1]);
   // build all chunks up front
   while (game.world.dirty.size) rebuildSome(999);
@@ -129,9 +129,10 @@ const hiddenFn = u => (sliceOn && u.cell[2] > sliceZ && !sel.has(u.squad)) || (f
 // fog of war for units: you only see enemies near your own ants (scouts matter)
 function updateFog() {
   seen = new Set(); const mine = game.units.filter(u => u.team === 0);
+  const w = game.world; for (const m of mine) if (m.type !== 'tower' || !m.explored) { if (w.explore(m.cell[0], m.cell[1], m.cell[2], m.type === 'scout' ? 7 : 5)) w.waterChanged = true; m.explored = true; }
   for (const e of game.units) { if (e.team === 0) continue; for (const m of mine) { const r = TYPES[m.type].sight || 11; if (Math.abs(m.pos.x - e.pos.x) < r && m.pos.distanceToSquared(e.pos) < r * r) { seen.add(e); break; } } }
 }
-function setFog(on) { fog = on; $('bFog').classList.toggle('on', on); }
+function setFog(on) { fog = on; $('bFog').classList.toggle('on', on); if (game.world.fogOn !== on) { game.world.fogOn = on; markAll(); } }
 
 // ---- picking ----
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -262,6 +263,29 @@ function placeTarget(cx, cy) {
   return [h.x, h.y + 1, h.z];
 }
 
+// Where a right-click sends squads. In X-ray (or plan mode) the click goes through the soil to the
+// tunnel or chamber under the cursor, since that is what you are looking at.
+function orderTarget(cx, cy) {
+  const w = game.world;
+  if (xray && !sliceOn) {
+    ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+    const t = w.raycast(ray.ray.origin, ray.ray.direction, 400, (x, y, z) => w.vox[w.idx(x, y, z)] === 0 && y < w.surf[x + W * z] && !w.unknown(x, y, z) && w.walkable(x, y, z));
+    if (t) return [t.x, t.y, t.z];
+  }
+  const h = terrainHit(cx, cy); if (!h) return null;
+  return nearestWalkable(w, h.x + h.n[0], h.y + h.n[1], h.z + h.n[2], 3);
+}
+// Draw the route the first squad will take for a moment, so a detour (around the pond, through a
+// nest entrance) is visible instead of looking like the ants ignored you.
+let routeLine = null;
+function showRoute(sq, color) {
+  if (routeLine) { scene.remove(routeLine); routeLine.geometry.dispose(); routeLine = null; }
+  const u = sq && sq.units.find(u => u.path && u.path.length > 1); if (!u) return;
+  const pts = u.path.map(c => new THREE.Vector3(c[0] + .5, c[1] + .35, c[2] + .5));
+  routeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color, dashSize: .6, gapSize: .4, transparent: true, depthTest: false }));
+  routeLine.computeLineDistances(); routeLine.renderOrder = 9; routeLine.life = 2.5; scene.add(routeLine);
+}
+
 // ---- mouse ----
 const cv = renderer.domElement, box = $('box');
 let drag = null;
@@ -272,7 +296,7 @@ cv.addEventListener('pointerdown', e => {
   if (DIG_TOOLS.includes(tool) || tool === 'erase') newBatch();
   if (tool === 'erase') { applyCells(e.shiftKey ? eraseSection(e.clientX, e.clientY) : eraseCells(e.clientX, e.clientY), false); hoverPlan(e.clientX, e.clientY); return; }
   if (tool === 'dig') applyCells(planCells(digTarget(e.clientX, e.clientY)), e.button === 0);
-  else if (tool === 'chamber') { if (e.button === 0) { const c = planCells(digTarget(e.clientX, e.clientY)); applyCells(c, true); if (c.length) game.say('Chamber planned. Connect it with a tunnel (T) so workers can reach it.'); } else setTool('select'); }
+  else if (tool === 'chamber') { if (e.button === 0) { const c = planCells(digTarget(e.clientX, e.clientY)), use = $('roomType').value; applyCells(c, true); if (c.length) { if (use !== 'plain') game.planRoom(0, use, c); game.say((use === 'plain' ? 'Chamber' : ROOMS[use].label) + ' planned. Connect it with a tunnel (T) so workers can reach it.'); } } else setTool('select'); }
   else if (tool === 'tunnel') {
     if (e.button === 2) { if (tunnelStart) tunnelStart = null; else setTool('select'); hoverPlan(e.clientX, e.clientY); return; }
     const c = digTarget(e.clientX, e.clientY); if (!c) return;
@@ -310,20 +334,20 @@ addEventListener('pointerup', e => {
   } else if (d.b === 2 && !d.moved && sel.size) {
     const foe = unitAt(e.clientX, e.clientY, u => u.team !== 0);
     if (foe) { for (const s of sel) game.orderSquad(s, { kind: 'attack', target: foe }); marker(foe.pos, 0xff5040); return; }
-    const h = terrainHit(e.clientX, e.clientY); if (!h) return;
-    const c = nearestWalkable(game.world, h.x + h.n[0], h.y + h.n[1], h.z + h.n[2], 3); if (!c) return;
+    const c = orderTarget(e.clientX, e.clientY); if (!c) return;
     const squads = [...sel], am = e.ctrlKey || e.altKey || attackMode; attackMode = false; $('bAtk').classList.remove('on');
     squads.forEach((s, i) => {
-      const off = squads.length > 1 ? nearestWalkable(game.world, c[0] + ((i % 3) - 1) * 3, c[1], c[2] + (Math.floor(i / 3) - .5) * 3, 3) || c : c;
+      const off = squads.length > 1 ? nearestWalkable(game.world, c[0] + ((i % 3) - 1) * 3, c[1], c[2] + Math.round((Math.floor(i / 3) - .5) * 3), 3) || c : c;
       game.orderSquad(s, { kind: am ? 'amove' : 'move', cell: off });
     });
     marker(new THREE.Vector3(c[0] + .5, c[1] + .2, c[2] + .5), am ? 0xff9a40 : 0x7dd6ff);
+    showRoute(squads[0], am ? 0xff9a40 : 0x7dd6ff);
   }
 });
 const markers = [];
 function marker(p, color) {
   const m = new THREE.Mesh(new THREE.RingGeometry(.3, .9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false }));
-  m.position.copy(p); m.renderOrder = 7; m.life = .8; scene.add(m); markers.push(m);
+  m.position.copy(p); m.renderOrder = 7; m.life = .8; scene.add(m); markers.push(m); return m;
 }
 
 // ---- keyboard ----
@@ -345,7 +369,10 @@ addEventListener('keydown', e => {
   else if (k === 'backspace' || k === 'home') { e.preventDefault(); retreat(); }
   else if (k === 'delete' || k === 'k') setTool(tool === 'erase' ? 'select' : 'erase');
   else if (k === 'escape') { setTool('select'); sel.clear(); updateSel(); $('help').style.display = 'none'; }
-  else if (k === ' ') { e.preventDefault(); paused = !paused; $('bPause').textContent = paused ? '▶ Resume' : '❚❚ Pause'; }
+  else if (k === 'p') { paused = !paused; $('bPause').textContent = paused ? '▶ Resume' : '❚❚ Pause'; }
+  else if (k === ' ') { e.preventDefault(); setPlan(!planMode); }
+  else if (k === '5') hatch('shield');
+  else if (k >= '6' && k <= '9') { if (e.ctrlKey) saveBand(+k); else recallBand(+k); }
   else if (k === '1') hatch('worker'); else if (k === '2') hatch('soldier'); else if (k === '3') hatch('gunner'); else if (k === '4') hatch('scout');
   else if (k === 'b') setTool(tool === 'tower' ? 'select' : 'tower'); else if (k === 'n') setTool(tool === 'trap' ? 'select' : 'trap');
   else if (k === '[' && sliceOn) setSlice(true, sliceZ - 1); else if (k === ']' && sliceOn) setSlice(true, sliceZ + 1);
@@ -360,7 +387,24 @@ function retreat() {
   squads.forEach((s, i) => { const c = nearestWalkable(game.world, en[0] + 3 + (i % 3) * 2, en[1] + 1, en[2] - 2 + Math.floor(i / 3) * 2, 4) || en; game.orderSquad(s, { kind: 'move', cell: c }); });
   if (squads.length) game.say('Squads falling back to the nest.');
 }
-function hatch(type) { if (!game.hatch(0, type)) game.say(game.colonies[0].queue.length >= 5 ? 'The queen is busy (5 eggs queued).' : 'Not enough food for ' + TYPES[type].label.toLowerCase() + '.'); }
+// ---- plan mode: time slows to a crawl and X-ray comes on while you plan ----
+let planMode = false, xrayBeforePlan = false;
+function setPlan(on) {
+  planMode = on; $('planBanner').style.display = on ? 'block' : 'none'; $('bPlan').classList.toggle('on', on);
+  if (on) { xrayBeforePlan = xray; if (!xray && !sliceOn) setXray(true); } else if (!xrayBeforePlan && xray) setXray(false);
+}
+// ---- warbands: Ctrl+6..9 saves the selected squads, 6..9 selects them (press twice to jump the camera there) ----
+const bands = {}; let lastBand = { k: 0, t: 0 };
+function saveBand(k) { bands[k] = [...sel]; game.say('Warband ' + k + ' saved (' + bands[k].length + ' squads).'); drawBands(); }
+function recallBand(k) {
+  const b = (bands[k] || []).filter(s => s.units.length); if (!b.length) { game.say('Warband ' + k + ' is empty. Select squads and press Ctrl+' + k + '.'); return; }
+  sel = new Set(b); updateSel();
+  const now = performance.now();
+  if (lastBand.k === k && now - lastBand.t < 400) { const u = b[0].units[0], off = camera.position.clone().sub(controls.target); controls.target.copy(u.pos); camera.position.copy(u.pos).add(off); }
+  lastBand = { k, t: now };
+}
+function drawBands() { $('bands').innerHTML = [6, 7, 8, 9].map(k => { const b = (bands[k] || []).filter(s => s.units.length); return `<button data-band="${k}" ${b.length ? '' : 'disabled'}>${k}: ${b.length ? b.length + ' sq' : '—'}</button>`; }).join(''); document.querySelectorAll('[data-band]').forEach(x => x.onclick = () => recallBand(+x.dataset.band)); }
+function hatch(type) { const why = game.hatchBlock(0, type); if (why) game.say(why); else game.hatch(0, type); }
 
 // ---- HUD wiring ----
 document.querySelectorAll('[data-hatch]').forEach(b => b.onclick = () => hatch(b.dataset.hatch));
@@ -370,6 +414,7 @@ $('slz').oninput = e => setSlice(true, +e.target.value);
 $('bXray').onclick = () => setXray(!xray);
 $('bFog').onclick = () => setFog(!fog);
 $('bSide').onclick = () => sideView();
+$('bPlan').onclick = () => setPlan(!planMode);
 $('bRetreat').onclick = () => retreat();
 $('bAtk').onclick = () => { attackMode = !attackMode; $('bAtk').classList.toggle('on', attackMode); };
 $('lvl').oninput = e => setLevel(+e.target.value);
@@ -391,6 +436,36 @@ function updateSel() {
 // ---- queen HP bars ----
 const qbars = [0, 1].map(t => { const d = document.createElement('div'); d.className = 'qbar t' + t; d.innerHTML = '<span>' + (t ? 'Enemy queen' : 'Your queen') + '</span><b><i></i></b>'; document.body.appendChild(d); return d; });
 
+// ---- hive room labels ----
+const roomTags = [];
+function drawRooms() {
+  const rooms = game.colonies[0].rooms.filter(r => !r.start); let i = 0;
+  for (const r of rooms) {
+    if (!roomTags[i]) { const d = document.createElement('div'); d.className = 'roomtag'; document.body.appendChild(d); roomTags[i] = d; }
+    const d = roomTags[i++], pct = Math.round(game.roomProgress(r) * 100);
+    d.textContent = ROOMS[r.type].label + (r.done ? '' : ' · digging ' + pct + '%'); d.classList.toggle('done', r.done); d.room = r;
+  }
+  for (; i < roomTags.length; i++) roomTags[i].room = null;
+}
+function placeRoomTags() {
+  for (const d of roomTags) {
+    const r = d.room, s = r && !(sliceOn && r.center[2] > sliceZ + 2) ? toScreen(new THREE.Vector3(r.center[0] + .5, r.center[1] + 2.5, r.center[2] + .5)) : null;
+    d.style.display = s ? 'block' : 'none'; if (s) d.style.transform = `translate(${s[0]}px,${s[1]}px) translate(-50%,-50%)`;
+  }
+}
+// enemy digging you can't see is heard as a vibration ping
+let lastPingSay = -99;
+function handlePings() {
+  const ps = game.pings || []; game.pings = [];
+  for (const p of ps) {
+    const w = game.world, i = w.idx(p.x, p.y, p.z);
+    if (fog && !w.known[i] && Math.random() < .35) {
+      const m = marker(new THREE.Vector3(p.x + .5, p.y + .5, p.z + .5), 0xc48cff); m.big = true;
+      if (game.time - lastPingSay > 20) { lastPingSay = game.time; game.say('Digging heard underground (purple pings).'); }
+    }
+  }
+}
+
 // ---- loop ----
 const clock = new THREE.Clock(); let hudT = 0;
 function frame() {
@@ -407,13 +482,13 @@ function frame() {
   if (keys['q'] || keys['e']) { const a = (keys['q'] ? 1 : -1) * dt * 1.4, off = camera.position.clone().sub(controls.target); off.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); camera.position.copy(controls.target).add(off); }
   controls.update();
 
-  if (!paused && !game.over) { const st = dt * speed; for (let i = 0; i < speed; i++) { game.update(st / speed); ai.update(st / speed); } }
+  if (!paused && !game.over) { const st = dt * speed * (planMode ? .2 : 1); for (let i = 0; i < speed; i++) { game.update(st / speed); ai.update(st / speed); } }
   fogT -= dt; if (fogT <= 0) { fogT = .25; updateFog(); }
   rebuildSome(8); rebuildWater(dt); rebuildTunnels(dt);
   levelPlane.visible = levelGrid.visible = usePlane() && DIG_TOOLS.includes(tool);
   levelPlane.position.set(W / 2, digLevel + .5, D / 2); levelGrid.position.set(W / 2, digLevel + .52, D / 2);
   ants.update(game, sel, hiddenFn, game.time);
-  for (const m of markers) { m.life -= dt; m.scale.setScalar(1 + (.8 - m.life) * 1.5); m.material.opacity = Math.max(0, m.life / .8); if (m.life <= 0) { scene.remove(m); m.geometry.dispose(); } }
+  for (const m of markers) { m.life -= dt; m.scale.setScalar((m.big ? 2.2 : 1) * (1 + (.8 - m.life) * 1.5)); m.material.opacity = Math.max(0, m.life / .8); if (m.life <= 0) { scene.remove(m); m.geometry.dispose(); } }
   for (let i = markers.length - 1; i >= 0; i--) if (markers[i].life <= 0) markers.splice(i, 1);
   // queen bars
   game.colonies.forEach((c, t) => {
@@ -421,19 +496,22 @@ function frame() {
     qbars[t].style.display = s ? 'block' : 'none';
     if (s) { qbars[t].style.transform = `translate(${s[0] - 50}px,${s[1] - 20}px)`; qbars[t].querySelector('i').style.width = Math.max(0, 100 * q.hp / q.max) + '%'; }
   });
+  handlePings(); placeRoomTags();
+  if (routeLine) { routeLine.life -= dt; routeLine.material.opacity = Math.min(1, routeLine.life); if (routeLine.life <= 0) { scene.remove(routeLine); routeLine.geometry.dispose(); routeLine = null; } }
   hudT -= dt; if (hudT <= 0) { hudT = .2; hud(); }
   renderer.render(scene, camera);
 }
 function hud() {
-  const c = game.colonies[0], mine = game.units.filter(u => u.team === 0), foes = game.units.filter(u => u.team === 1);
+  const c = game.colonies[0], mine = game.units.filter(u => u.team === 0), foes = game.units.filter(u => u.team !== 0);
   const cnt = t => mine.filter(u => u.type === t).length;
-  $('food').textContent = Math.floor(c.food);
+  $('food').textContent = Math.floor(c.food) + ' / ' + game.foodCap(0); $('sqv').textContent = game.squadCount(0) + ' / ' + game.squadCap(0); $('nSh').textContent = cnt('shield');
   $('nW').textContent = cnt('worker'); $('nS').textContent = cnt('soldier'); $('nG').textContent = cnt('gunner'); $('nSc').textContent = cnt('scout'); $('nT').textContent = cnt('tower');
   $('soil').textContent = c.carriedSoil; $('dugv').textContent = c.dug;
   $('foes').textContent = foes.filter(u => u.team === 1 && u.squad && !hiddenFn(u)).length; $('bugs').textContent = foes.filter(u => u.team === 2 && !hiddenFn(u)).length;
   const t = Math.floor(game.time); $('clock').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
   $('queue').innerHTML = c.queue.map((q, i) => `<span class="egg" title="${TYPES[q.type].label}">${q.type[0].toUpperCase()}${i === 0 ? `<i style="height:${100 * q.t / q.total}%"></i>` : ''}</span>`).join('') || '<i>No eggs. Spend food to hatch.</i>';
-  document.querySelectorAll('[data-hatch]').forEach(b => b.disabled = c.food < TYPES[b.dataset.hatch].cost);
+  document.querySelectorAll('[data-hatch]').forEach(b => { const why = game.hatchBlock(0, b.dataset.hatch); b.disabled = !!why && !why.startsWith('The queen'); b.title = why || ''; });
+  drawRooms();
   $('log').innerHTML = game.log.filter(l => game.time - l.t < 12).map(l => `<div>${l.msg}</div>`).join('');
   updateSel();
   if (game.over) { $('over').style.display = 'flex'; $('overt').textContent = game.over === 'win' ? 'Victory! The rival queen is dead.' : 'Defeat. Your queen has fallen.'; }

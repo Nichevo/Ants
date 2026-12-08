@@ -23,7 +23,7 @@ function antParts(type) {
     ell(.30 * gs, .22 * gs, .22 * gs, -.42 - .08 * gs, .30 + .02 * gs, 0),   // gaster
     ell(.07, .06, .06, -.2, .27, 0),                                       // petiole
     ell(.20, .11, .11, 0, .27, 0),                                         // thorax
-    ell(.14 * hs, .12 * hs, .13 * hs, .26 + .06 * hs, .30, 0),             // head
+    type === 'shield' ? ell(.09, .2, .27, .4, .3, 0) : ell(.14 * hs, .12 * hs, .13 * hs, .26 + .06 * hs, .30, 0),             // head (shieldheads: a flat round plug that seals a tunnel)
     rod([.3 + .1 * hs, .32 + .05 * hs, .05], [.52 + .1 * hs, .55, .2], .018), rod([.52 + .1 * hs, .55, .2], [.7 + .1 * hs, .45, .26], .016),
     rod([.3 + .1 * hs, .32 + .05 * hs, -.05], [.52 + .1 * hs, .55, -.2], .018), rod([.52 + .1 * hs, .55, -.2], [.7 + .1 * hs, .45, -.26], .016),
   ];

@@ -26,6 +26,7 @@ function clear(world, x, y, z, dx, dy, dz) {
 
 // Returns an array of [x,y,z] cells from start to goal, or null. goalTest lets callers accept "any cell near the target".
 export function findPath(world, s, t, maxNodes = 30000, near = 0) {
+  s = s.map(Math.round); t = t.map(Math.round);
   if (!world.walkable(t[0], t[1], t[2]) && near === 0) return null;
   gen++;
   const si = world.idx(...s), ti = world.idx(...t);
@@ -56,6 +57,7 @@ export function findPath(world, s, t, maxNodes = 30000, near = 0) {
 
 // Nearest walkable cell to (x,y,z), searching outward a little.
 export function nearestWalkable(world, x, y, z, r = 4) {
+  x = Math.round(x); y = Math.round(y); z = Math.round(z);
   let best = null, bd = Infinity;
   for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) {
     const d = dx * dx + dy * dy * 1.5 + dz * dz; if (d >= bd) continue;
@@ -66,6 +68,7 @@ export function nearestWalkable(world, x, y, z, r = 4) {
 
 // A spread of walkable cells around a point, for squad formations.
 export function spreadCells(world, c, count) {
+  c = c.map(Math.round);
   const out = [], seenK = new Set(), q = [c];
   seenK.add(c.join(','));
   while (q.length && out.length < count * 3) {

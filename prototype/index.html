@@ -36,11 +36,14 @@
   .sq { display: flex; gap: 6px; align-items: center; margin: 3px 0; } .sq b { width: 64px; }
   .bar { flex: 1; height: 6px; background: #000a; border-radius: 3px; overflow: hidden; } .bar i { display: block; height: 100%; background: #7dff6a; }
   #log { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); text-align: center; text-shadow: 0 1px 3px #000; font-size: 14px; pointer-events: none; }
+  .roomtag { position: fixed; left: 0; top: 0; pointer-events: none; font-size: 11px; padding: 2px 7px; border-radius: 9px; background: rgba(40,30,20,.75); border: 1px dashed #e9b25c; color: #f2e8da; white-space: nowrap; }
+  .roomtag.done { border-style: solid; background: rgba(122,90,44,.85); }
+  #planBanner { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); display: none; padding: 5px 14px; border-radius: 8px; background: rgba(60,120,170,.85); font-weight: 700; letter-spacing: .1em; pointer-events: none; }
   #box { position: fixed; border: 1px solid #7dff6a; background: rgba(125,255,106,.08); display: none; pointer-events: none; }
   .qbar { position: fixed; left: 0; top: 0; width: 100px; pointer-events: none; font-size: 10px; text-align: center; text-shadow: 0 1px 2px #000; }
   .qbar b { display: block; height: 5px; background: #000a; border-radius: 3px; overflow: hidden; } .qbar i { display: block; height: 100%; background: #7dff6a; } .qbar.t1 i { background: #ff5a3c; }
   .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,8,6,.6); z-index: 10; }
-  .card { background: #2a221c; border: 1px solid var(--line); border-radius: 14px; padding: 22px 26px; max-width: 640px; box-shadow: 0 20px 60px #000a; }
+  .card { background: #2a221c; border: 1px solid var(--line); border-radius: 14px; padding: 22px 26px; max-width: 680px; max-height: 92vh; overflow-y: auto; box-shadow: 0 20px 60px #000a; }
   .card h1 { margin: 0 0 4px; font-size: 22px; } .card p { color: var(--dim); margin: 4px 0 12px; }
   .card table { border-collapse: collapse; width: 100%; font-size: 13px; } .card td { padding: 3px 8px 3px 0; vertical-align: top; } .card td:first-child { color: var(--acc); white-space: nowrap; font-weight: 600; }
   .card .go { margin-top: 14px; padding: 9px 18px; font-size: 15px; background: #7a5a2c; border-color: var(--acc); }
@@ -50,18 +53,20 @@
 </head>
 <body>
 <div id="top" class="panel">
-  <span><span class="k">Food</span><b id="food">0</b></span>
+  <span title="Food stored / storage limit (granaries raise it)"><span class="k">Food</span><b id="food">0</b></span>
+  <span title="Squads / squad limit (barracks raise it)"><span class="k">Squads</span><b id="sqv">0</b></span>
   <span><span class="k">Workers</span><b id="nW">0</b></span>
   <span><span class="k">Soldiers</span><b id="nS">0</b></span>
   <span><span class="k">Gunners</span><b id="nG">0</b></span>
   <span><span class="k">Scouts</span><b id="nSc">0</b></span>
+  <span><span class="k">Shieldheads</span><b id="nSh">0</b></span>
   <span><span class="k">Towers</span><b id="nT">0</b></span>
   <span title="Soil pellets being carried to the spoil heap"><span class="k">Soil carried</span><b id="soil">0</b></span>
   <span><span class="k">Dug</span><b id="dugv">0</b></span>
   <span><span class="k" title="Enemy army ants your ants can see right now">Enemies seen</span><b id="foes">0</b></span>
   <span><span class="k" title="Beetles and spiders your ants can see">Insects</span><b id="bugs">0</b></span>
   <span><b id="clock">0:00</b></span>
-  <button id="bPause">❚❚ Pause</button><button id="bSpeed">1×</button><button id="bHelp">?</button>
+  <button id="bPlan" title="Slow time and see underground while you plan">Plan [Space]</button><button id="bPause">❚❚ Pause [P]</button><button id="bSpeed">1×</button><button id="bHelp">?</button>
 </div>
 
 <div id="side">
@@ -72,6 +77,7 @@
       <button data-hatch="soldier"><span>Soldier squad ×6 <small>[2]</small></span><small>60 food</small></button>
       <button data-hatch="gunner"><span>Acid gunner squad ×6 <small>[3]</small></span><small>75 food</small></button>
       <button data-hatch="scout"><span>Scout pair ×2 <small>[4]</small></span><small>30 food</small></button>
+      <button data-hatch="shield"><span>Shieldhead squad ×3 <small>[5]</small></span><small>70 food</small></button>
     </div>
     <div style="margin-top:8px" id="queue"></div>
   </div>
@@ -88,6 +94,7 @@
       <button data-tool="dig">Brush [G]</button>
       <button data-tool="tunnel">Tunnel [T]</button>
       <button data-tool="chamber">Chamber [C]</button>
+      <select id="roomType" title="What the next chamber stamp (C) becomes once it is dug out"><option value="plain">Chamber: plain</option><option value="nursery" selected>Nursery: hatch 25% faster</option><option value="granary">Granary: +250 food storage</option><option value="barracks">Barracks: +3 squads</option></select>
       <button data-tool="erase" title="Sweep over planned cells to remove them. Shift+click removes a whole connected section">Erase plan [K]</button>
       <button data-tool="drop">Spoil heap [Z]</button>
     </div>
@@ -111,9 +118,10 @@
   </div>
 </div>
 
-<div id="sel" class="panel"><h3>Selected</h3><div id="selinfo"></div><div class="row" style="margin-top:6px"><button id="bAtk" title="Next right-click is an attack-move (or hold Ctrl)">Attack-move [Ctrl]</button><button id="bRetreat" title="Selected squads (or all) run back to the nest, ignoring enemies">Fall back [Backspace]</button></div></div>
+<div id="sel" class="panel"><h3>Selected</h3><div id="selinfo"></div><div class="row" style="margin-top:6px"><span id="bands" class="row"></span></div><div class="row" style="margin-top:6px"><button id="bAtk" title="Next right-click is an attack-move (or hold Ctrl)">Attack-move [Ctrl]</button><button id="bRetreat" title="Selected squads (or all) run back to the nest, ignoring enemies">Fall back [Backspace]</button></div></div>
 <div id="log"></div>
 <div id="box"></div>
+<div id="planBanner">PLAN MODE · time slowed · Space to resume</div>
 
 <div id="help" class="overlay">
   <div class="card">
@@ -128,10 +136,14 @@
       <tr><td>Defenses</td><td>B places a spitter tower (50 food, shoots anything hostile within 8 cells). N hides a pit trap (20 food, springs once on the first enemy: 30 damage and a 3 second stun nearby). Place them on flat ground, inside your nest or outside</td></tr>
       <tr><td>Insects</td><td>Beetles wander and fight back when attacked; killing one leaves 40 food. Wolf spiders hunt ants on the surface. They attack either colony</td></tr>
       <tr><td>Scouts</td><td>Scout pairs (4) are fast and see 20 cells, almost twice as far as other ants. Use them to find raids before they arrive</td></tr>
-      <tr><td>Fog</td><td>You only see enemy ants that are near your own ants. F toggles fog for testing</td></tr>
+      <tr><td>Hive</td><td>Stamp chambers (C) and pick their use in the Tools panel. Once dug out: a nursery makes eggs hatch 25% faster (up to 2), a granary adds 250 food storage, a barracks adds 3 squads to your limit (you start with 6)</td></tr>
+      <tr><td>Fog</td><td>You only see enemies near your own ants, and underground tunnels you haven't explored look like solid soil. Enemy digging you can't see shows as purple pings. F toggles all fog for testing</td></tr>
+      <tr><td>Plan mode</td><td>Space slows time to a crawl and turns on X-ray, so you can lay out digs and orders calmly. P pauses completely</td></tr>
+      <tr><td>Warbands</td><td>Ctrl+6 to 9 saves the selected squads as a warband; 6 to 9 selects it again, press twice to jump the camera to it</td></tr>
+      <tr><td>Shieldheads</td><td>Squads of 3 (5): slow but very tough, with a flat plug head. Park them in a tunnel to hold it</td></tr>
       <tr><td>Water</td><td>Dig a channel into the pond and the water flows in. Ants in deep water drown</td></tr>
       <tr><td>Food</td><td>Workers gather crumbs (5 food a trip) and milk the two aphid plants for honeydew (4 a trip, it regrows)</td></tr>
-      <tr><td>Other</td><td>Space pauses, H shows this help. The red AI gets +0.2 food per second on Normal (none on Easy, +1 on Hard) and always knows where your queen is. First raid: about 5 minutes on Easy, 3.5 on Normal, 2 on Hard</td></tr>
+      <tr><td>Other</td><td>P pauses, H shows this help. The red AI gets +0.2 food per second on Normal (none on Easy, +1 on Hard) and always knows where your queen is. First raid: about 5 minutes on Easy, 3.5 on Normal, 2 on Hard</td></tr>
     </table>
     <button class="go" id="play">Play</button>
   </div>
