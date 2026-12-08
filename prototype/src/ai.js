@@ -129,7 +129,7 @@ export class EnemyAI {
       const raiders = this.raidSquads.filter(s => s.units.length);
       const hp = raiders.reduce((a, s) => a + s.units.reduce((b, u) => b + u.hp, 0), 0), mx = raiders.reduce((a, s) => a + s.units.reduce((b, u) => b + u.max, 0), 0) || 1;
       // fall back when the raid is going badly instead of fighting to the last ant
-      if (raiders.reduce((a, s) => a + s.units.length, 0) < 4 || hp / mx < .3 || this.t - this.raidStart > 120) { if (hp / mx < .3) g.say('The enemy raid is falling back.'); this.raiding = false; for (const s of raiders) g.orderSquad(s, { kind: 'amove', cell: nearestWalkable(g.world, ent[0] - 5, ent[1] + 1, ent[2], 5) || ent }); }
+      if (raiders.reduce((a, s) => a + s.units.length, 0) < 4 || hp / mx < .2 || this.t - this.raidStart > 180) { if (hp / mx < .2) g.say('The enemy raid is falling back.'); this.raiding = false; for (const s of raiders) g.orderSquad(s, { kind: 'amove', cell: nearestWalkable(g.world, ent[0] - 5, ent[1] + 1, ent[2], 5) || ent }); }
       else if (Math.floor(this.t) % 10 === 0) {
         const q = g.colonies[1 - this.team].queen;
         const tgt = nearestWalkable(g.world, q.cell[0], q.cell[1], q.cell[2], 4);

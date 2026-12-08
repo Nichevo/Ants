@@ -1,7 +1,7 @@
 // Drawing the ants and small things with instanced meshes (one draw call per part per ant type).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, TEAM_COLORS } from './game.js';
+import { TYPES, TEAM_COLORS, LOOK } from './game.js';
 import { W, D } from './world.js';
 
 const MAX = 400;
@@ -46,7 +46,9 @@ function antParts(type) {
     return out;
   };
   const sc = g => { g.scale(s * 1.8, s * 1.8, s * 1.8); return g; };
-  return { body: sc(mergeGeometries(body.map(strip))), legA: sc(mergeGeometries(legs(0).map(strip))), legB: sc(mergeGeometries(legs(1).map(strip))) };
+  // type mark: a bright saddle on the back of the gaster, in the type's accent colour
+  const mark = ell(.2 * gs, .07, .17 * gs, -.45 - .08 * gs, .3 + .2 * gs, 0);
+  return { body: sc(mergeGeometries(body.map(strip))), legA: sc(mergeGeometries(legs(0).map(strip))), legB: sc(mergeGeometries(legs(1).map(strip))), mark: LOOK[type] ? sc(strip(mark)) : null };
 }
 
 // A stalk with broad leaves; aphids sit on the leaves (spots).
@@ -98,11 +100,13 @@ export class AntRenderer {
     this.scene = scene;
     this.mat = new THREE.MeshStandardMaterial({ roughness: .45, metalness: .05 });
     this.legMat = new THREE.MeshStandardMaterial({ roughness: .6, color: 0xffffff });
+    this.markMat = new THREE.MeshStandardMaterial({ roughness: .5 });
     this.sets = {};
     for (const type of Object.keys(TYPES)) {
       const p = SPECIAL[type] ? SPECIAL[type]() : antParts(type), n = type === 'queen' ? 4 : type in SPECIAL ? 40 : MAX;
       const mk = (g, m) => { const im = new THREE.InstancedMesh(g, m, n); im.castShadow = true; im.frustumCulled = false; im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(im); return im; };
       this.sets[type] = { body: mk(p.body, this.mat), legA: mk(p.legA, this.legMat), legB: mk(p.legB, this.legMat) };
+      if (p.mark) { this.sets[type].mark = mk(p.mark, this.markMat); this.sets[type].mark.castShadow = false; this.sets[type].markCol = new THREE.Color(LOOK[type].color); }
     }
     const ring = new THREE.RingGeometry(.55, .7, 24); ring.rotateX(-Math.PI / 2);
     this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ color: 0x7dff6a, transparent: true, opacity: .9, depthTest: false }), MAX); this.rings.renderOrder = 5; this.rings.frustumCulled = false; scene.add(this.rings);
@@ -124,7 +128,7 @@ export class AntRenderer {
   }
   setXray(on) {
     for (const s of Object.values(this.sets)) for (const m of Object.values(s)) m.renderOrder = on ? 3 : 0;
-    for (const m of [this.mat, this.legMat, this.carry.material]) { m.depthTest = !on; m.transparent = on; m.needsUpdate = true; }
+    for (const m of [this.mat, this.legMat, this.markMat, this.carry.material]) { m.depthTest = !on; m.transparent = on; m.needsUpdate = true; }
   }
   update(game, sel, hidden, t) {
     { const w = game.world; let n = 0; for (const i of w.bridge) { if (n >= 600) break; const y = (i / (W * D)) | 0, x = i % W, z = ((i / W) | 0) % D; tmpM.makeTranslation(x + .5, y + .03, z + .5); this.bridge.setMatrixAt(n++, tmpM); } this.bridge.count = n; this.bridge.instanceMatrix.needsUpdate = true; }
@@ -151,7 +155,8 @@ export class AntRenderer {
       if (u.type === 'honeypot') C.lerp(HONEY, .55);
       if (u.healT && t - u.healT < .3) C.lerp(HEAL, .6);
       if (u.hitT && t - u.hitT < .12) C.setRGB(1, .9, .8);
-      set.body.setColorAt(i, C); C.multiplyScalar(u.type === 'spider' ? .7 : .8); set.legA.setColorAt(i, C); set.legB.setColorAt(i, C);
+      set.body.setColorAt(i, C);
+      if (set.mark) { set.mark.setMatrixAt(i, tmpM); set.mark.setColorAt(i, set.markCol); } C.multiplyScalar(u.type === 'spider' ? .7 : .8); set.legA.setColorAt(i, C); set.legB.setColorAt(i, C);
       if (sel.has(u.squad)) { tmpM.makeTranslation(P.x, P.y + .02, P.z); this.rings.setMatrixAt(ri.n++, tmpM); }
       if (u.carry) {
         tmpP.copy(P).addScaledVector(X, .55 * TYPES[u.type].s).addScaledVector(Y, .25);
@@ -159,7 +164,7 @@ export class AntRenderer {
         this.carry.setColorAt(ci.n++, C.set(u.carry === 'food' ? 0xf0cf72 : u.carry === 'dew' ? 0xc8f07a : 0x7a5634));
       }
     }
-    for (const type in this.sets) { const s = this.sets[type]; for (const m of [s.body, s.legA, s.legB]) { m.count = counts[type]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+    for (const type in this.sets) { const s = this.sets[type]; for (const m of [s.body, s.legA, s.legB, s.mark].filter(Boolean)) { m.count = counts[type]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
     this.rings.count = ri.n; this.rings.instanceMatrix.needsUpdate = true;
     this.carry.count = ci.n; this.carry.instanceMatrix.needsUpdate = true; if (this.carry.instanceColor) this.carry.instanceColor.needsUpdate = true;
     // food crumbs
