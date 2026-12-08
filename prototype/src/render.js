@@ -152,6 +152,8 @@ export class AntRenderer {
       if (f.aphid) {
         if (!f.plant) { f.plant = makePlant(f); this.scene.add(f.plant); this.plants.push(f.plant); }
         f.plant.visible = !hidden({ cell: [f.x, f.y, f.z] });
+        if (!f.ring) { const rg = new THREE.RingGeometry(6.6, 7, 48); rg.rotateX(-Math.PI / 2); f.ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ transparent: true, opacity: .55, depthTest: false })); f.ring.renderOrder = 6; f.plant.add(f.ring); f.ring.position.y = .15; }
+        f.ring.material.color.set(f.owner === 0 ? 0x7dff6a : f.owner === 1 ? 0xff5a3c : 0xd8d0c0);
         for (let k = 0; k < f.amount && f.plant.visible; k++) { const p = f.plant.userData.spots[k % f.plant.userData.spots.length]; tmpM.makeTranslation(p.x, p.y, p.z); this.aphids.setMatrixAt(ai++, tmpM); }
         continue;
       }

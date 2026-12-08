@@ -32,6 +32,10 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 
 ## Prototype v0: what works
 
+- Smooth terrain: soil, tunnels and water are meshed smoothly (surface nets) on top of the cell grid the game runs on.
+- Strategy: unit counters (soldiers > acid gunners > shieldheads > soldiers; scouts > workers), home-ground bonus (+25% damage, -20% damage taken near your own nest), and contested aphid plants that only the side holding them can milk.
+- The enemy AI counters the army types it has seen, raids your foragers with scouts, guards an aphid plant and pulls back from losing raids.
+
 - A voxel antarium (96 × 64 × 36 cells) with soil layers, rocks, a pond, crumbs and two aphid plants.
 - Your black colony against a red AI colony. Each starts with a queen, 8 workers and one soldier squad.
 - The queen hatches workers, soldier squads and acid gunner squads (6 per squad) for food.

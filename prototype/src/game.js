@@ -22,6 +22,15 @@ export const ROOMS = {
   barracks: { label: 'Barracks', note: '+3 squads' },
 };
 export const TRAP_COST = 20;
+// Who beats whom. Damage multipliers by attacker type, then defender type.
+export const COUNTERS = {
+  soldier: { gunner: 1.7, shield: .5, worker: 1.2 },
+  gunner: { shield: 2, soldier: .9 },
+  shield: { soldier: 1.7, scout: 1.3 },
+  scout: { worker: 3, gunner: 1.2, shield: .4 },
+};
+export const STRONG = { soldier: 'acid gunners', gunner: 'shieldheads', shield: 'soldiers', scout: 'workers' };
+export const WEAK = { soldier: 'shieldheads', gunner: 'soldiers', shield: 'acid gunners', scout: 'everything else' };
 
 let NEXT = 1;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -137,7 +146,16 @@ export class Game {
     // fresh crumbs fall into the antarium now and then, so food never fully runs out
     this.feedT = (this.feedT || 0) + dt;
     this.aphT = (this.aphT || 0) + dt;
-    if (this.aphT > 2.5) { this.aphT = 0; for (const f of w.food) if (f.aphid && f.amount < f.max) f.amount++; }
+    if (this.aphT > 1.5) {
+      this.aphT = 0;
+      for (const f of w.food) if (f.aphid) {
+        if (f.amount < f.max) f.amount++;
+        // whoever has more army ants near the plant controls its aphids
+        const n = [0, 0]; for (const u of this.units) if (u.squad && u.team < 2 && Math.hypot(u.cell[0] - f.x, u.cell[2] - f.z) < 7) n[u.team]++;
+        const owner = n[0] > n[1] ? 0 : n[1] > n[0] ? 1 : f.owner ?? null;
+        if (owner !== f.owner) { f.owner = owner; if (owner !== null) this.say((owner === 0 ? 'You hold' : 'The enemy holds') + ' an aphid plant.'); }
+      }
+    }
     if (this.feedT > 15) { this.feedT = 0; const f = w.food[Math.floor(Math.random() * w.food.length)]; if (f && !f.aphid) f.amount = Math.min(40, f.amount + 8); }
     this.wAcc += dt; while (this.wAcc > .1) { w.stepWater(); this.wAcc -= .1; }
     for (const c of this.colonies) {
@@ -181,7 +199,11 @@ export class Game {
     const w = this.world, near = w.food.find(f => Math.hypot(f.x - cell[0], f.y - cell[1], f.z - cell[2]) < 2.5);
     if (near) near.amount += amount; else w.food.push({ x: cell[0], y: cell[1], z: cell[2], amount });
   }
+  // fighting on your own ground: +25% damage dealt, -20% damage taken near your royal chamber or entrance
+  atHome(u) { const c = this.colonies[u.team]; if (!c) return false; const n = c.nest; return dist(u.cell, n.royal) < 16 || dist(u.cell, n.entrance) < 12; }
   hurt(u, dmg, src) {
+    if (src) { dmg *= (COUNTERS[src.type] && COUNTERS[src.type][u.type]) || 1; if (this.atHome(src)) dmg *= 1.25; }
+    if (this.atHome(u) && u.type !== 'queen') dmg *= .8;
     u.hp -= dmg; u.hitT = this.time; if (src) { u.killer = src.team; if (u.team === WILD) u.aggro = src; }
     if (u.type === 'queen' && u.team === 0 && (!this.lastQ || this.time - this.lastQ > 8)) { this.lastQ = this.time; this.say('Your queen is under attack!'); }
     // the hit unit and its squad fight back
@@ -247,8 +269,8 @@ export class Game {
       const at = u.path ? true : false; u.path = null;
       if (t.kind === 'dig') { const j = t.job; if (at && dist(u.cell, [j.x, j.y, j.z]) < 2.2 && diggable(w.vox[w.idx(j.x, j.y, j.z)])) { u.work = .55; return; } j.claim = null; if (!at) j.fail = this.time + 4; }
       else if (t.kind === 'drop' && at && u.carry === 'soil') { let n = u.load || 1, ok = 0; while (n-- > 0) if (w.drop(t.x, t.z)) ok++; if (ok) { c.carriedSoil -= u.load || 1; u.carry = null; u.load = 0; const nw = nearestWalkable(w, u.cell[0], u.cell[1], u.cell[2], 2); if (nw) { u.cell = nw; u.pos.set(nw[0] + .5, nw[1] + .05, nw[2] + .5); } } }
-      else if (t.kind === 'forage' && at && !u.carry && t.pile.amount > 0) { t.pile.amount--; u.carry = t.pile.aphid ? 'dew' : 'food'; }
-      else if (t.kind === 'home' && at && (u.carry === 'food' || u.carry === 'dew')) { c.food += u.carry === 'dew' ? 4 : 5; u.carry = null; }
+      else if (t.kind === 'forage' && at && !u.carry && t.pile.amount > 0 && !(t.pile.aphid && t.pile.owner != null && t.pile.owner !== u.team)) { t.pile.amount--; u.carry = t.pile.aphid ? 'dew' : 'food'; }
+      else if (t.kind === 'home' && at && (u.carry === 'food' || u.carry === 'dew')) { c.food += u.carry === 'dew' ? 6 : 5; u.carry = null; }
       u.task = null; u.think = 0;
     }
     if (u.task || u.think > 0) return;
@@ -272,7 +294,7 @@ export class Game {
     }
     // forage nearest food
     let pile = null, pd = Infinity;
-    for (const f of w.food) { if (f.amount <= 0) continue; const d = dist(u.cell, [f.x, f.y, f.z]) + (f.claims || 0) * 3; if (d < pd) { pd = d; pile = f; } }
+    for (const f of w.food) { if (f.amount <= 0 || (f.aphid && f.owner != null && f.owner !== u.team)) continue; const d = dist(u.cell, [f.x, f.y, f.z]) + (f.claims || 0) * 3; if (d < pd) { pd = d; pile = f; } }
     if (pile && this.go(u, [pile.x, pile.y, pile.z], 1.6)) u.task = { kind: 'forage', pile };
   }
   exposed(j) { const w = this.world; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) if (w.walkable(j.x + dx, j.y + dy, j.z + dz)) return true; return false; }
