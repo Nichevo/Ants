@@ -17,13 +17,20 @@ export class EnemyAI {
     this.waveGrowth = opts.waveGrowth ?? 4;          // army ants needed to raid
     this.dugChamber = false; this.wave = 0; this.raiding = false;
   }
-  // counter what it has seen: soldiers -> shieldheads, gunners -> soldiers, shieldheads -> gunners
+  // counter what it has seen: soldiers -> shieldheads, gunners -> leapers or soldiers, shieldheads -> gunners, and so on
   pickType(squads) {
-    if (this.harass !== false && this.t > 60 && !squads.some(s => s.type === 'scout')) return 'scout';
-    const s = this.seen, top = Object.keys(s).sort((a, b) => s[b] - s[a])[0];
-    if (s[top] >= 4) { const counter = { soldier: 'shield', gunner: 'soldier', shield: 'gunner' }[top]; this.lastCounter = counter; return counter; }
     const n = t => squads.filter(q => q.type === t).length;
-    return n('soldier') > n('gunner') ? 'gunner' : 'soldier';
+    if (this.harass !== false && this.t > 60 && !n('scout')) return 'scout';
+    if (this.t < 100 && !n('guard')) return 'guard';
+    if (this.seen.tower >= 2 && !n('sapper') && this.t > 150) return 'sapper';
+    if (this.t > 240 && !n('honeypot') && squads.length >= 5) return 'honeypot';
+    if (this.t > 200 && !n('bridger') && this.extraRooms !== false) return 'bridger';
+    const s = this.seen, top = ['soldier', 'gunner', 'shield', 'leaper', 'guard', 'sapper', 'honeypot'].sort((a, b) => s[b] - s[a])[0];
+    if (s[top] >= 4) {
+      const counter = { soldier: 'shield', gunner: n('leaper') < n('soldier') ? 'leaper' : 'soldier', shield: 'gunner', leaper: 'guard', guard: 'soldier', sapper: 'soldier', honeypot: 'leaper' }[top];
+      this.lastCounter = counter; return counter;
+    }
+    return n('soldier') > n('gunner') ? 'gunner' : n('soldier') > 2 * n('leaper') + 1 ? 'leaper' : 'soldier';
   }
   update(dt) {
     const g = this.g, c = g.colonies[this.team];
@@ -34,9 +41,9 @@ export class EnemyAI {
     this.think = 1;
     const mine = g.units.filter(u => u.team === this.team);
     const workers = mine.filter(u => u.type === 'worker').length;
-    const army = mine.filter(u => u.squad && u.type !== 'scout');
+    const army = mine.filter(u => u.squad && u.type !== 'scout' && u.type !== 'bridger' && u.type !== 'honeypot');
     // what it has seen of your army (it has the same limited sight as you), remembered for a while
-    this.seen ||= { soldier: 0, gunner: 0, shield: 0 };
+    this.seen ||= { soldier: 0, gunner: 0, shield: 0, leaper: 0, guard: 0, sapper: 0, honeypot: 0, tower: 0 };
     for (const k in this.seen) this.seen[k] *= .97;
     const spotted = {}; for (const e of g.units) { if (e.team !== 1 - this.team || !this.seen.hasOwnProperty(e.type)) continue; if (mine.some(m => m.pos.distanceToSquared(e.pos) < 121)) spotted[e.type] = (spotted[e.type] || 0) + 1; }
     for (const k in spotted) this.seen[k] = Math.max(this.seen[k], spotted[k]);
@@ -77,7 +84,7 @@ export class EnemyAI {
     const home = c.nest.royal, ent = c.nest.entrance;
     const intruder = g.units.find(u => u.team !== this.team && u.type !== 'worker' && u.type !== 'tower' && (dist(u.cell, home) < 16 || dist(u.cell, ent) < 12));
     if (intruder && !this.raiding) {
-      for (const s of squads) if (!s.units.some(u => u.order && u.order.kind === 'attack')) g.orderSquad(s, { kind: 'attack', target: intruder });
+      for (const s of squads) if (s.type !== 'bridger' && s.type !== 'honeypot' && !s.units.some(u => u.order && u.order.kind === 'attack')) g.orderSquad(s, { kind: 'attack', target: intruder });
       return;
     }
     // harass: scouts go after your foragers at the aphid plants and crumb piles
@@ -93,9 +100,18 @@ export class EnemyAI {
     // hold the aphid plant nearest its nest with one squad
     if (this.t > 60 && !this.raiding) {
       const plant = g.world.food.filter(f => f.aphid).sort((a, b) => Math.hypot(a.x - home[0], a.z - home[2]) - Math.hypot(b.x - home[0], b.z - home[2]))[0];
-      if (plant && (!this.guard || !this.guard.units.length)) this.guard = squads.find(q => q.type !== 'scout' && !this.raidSquads.includes(q));
+      if (plant && (!this.guard || !this.guard.units.length)) this.guard = squads.find(q => q.type === 'guard' && !this.raidSquads.includes(q)) || squads.find(q => !['scout', 'bridger', 'honeypot', 'sapper'].includes(q.type) && !this.raidSquads.includes(q));
       if (plant && this.guard && this.guard.units.every(u => !u.order) && Math.hypot(this.guard.units[0].cell[0] - plant.x, this.guard.units[0].cell[2] - plant.z) > 5)
         g.orderSquad(this.guard, { kind: 'amove', cell: nearestWalkable(g.world, plant.x + 2, plant.y, plant.z + 2, 3) || [plant.x, plant.y, plant.z] });
+    }
+    // bridgers: lay a living bridge across the pond, on the straight line to your nest
+    const br = squads.find(q => q.type === 'bridger' && q.units.every(u => !u.order));
+    if (br && !br.placed) {
+      br.placed = true; const w = g.world, a = c.nest.entrance, b = g.colonies[1 - this.team].nest.entrance; const wet = [];
+      for (let k = 0; k <= 40; k++) { const x = Math.round(a[0] + (b[0] - a[0]) * k / 40), z = Math.round(a[2] + (b[2] - a[2]) * k / 40), y = w.top(x, z) + 1; if (w.wet(x, y, z) > .5) wet.push([x, y, z]); }
+      // stand at the far edge of the water: the chain strings back toward its own side
+      const best = wet[wet.length - 1];
+      if (best) g.orderSquad(br, { kind: 'move', cell: best });
     }
     // raid: once big enough, send everything at your queen
     if (!this.raiding && this.t > this.firstAttack && army.length >= this.raidSize + this.wave * this.waveGrowth) {
@@ -105,7 +121,7 @@ export class EnemyAI {
       const tgt = nearestWalkable(w, q.cell[0], q.cell[1], q.cell[2], 4) || g.colonies[1 - this.team].nest.entrance;
       // send only as many squads as the wave needs; the rest stay home
       const need = this.raidSize + (this.wave - 1) * this.waveGrowth; let sent = 0; this.raidSquads = [];
-      for (const s of squads) { if (s === this.guard || s.type === 'scout') continue; if (sent >= need) break; g.orderSquad(s, { kind: 'amove', cell: tgt }); this.raidSquads.push(s); sent += s.units.length; }
+      for (const s of squads) { if (s === this.guard || s.type === 'scout' || s.type === 'bridger') continue; if (sent >= need) break; g.orderSquad(s, { kind: 'amove', cell: tgt }); this.raidSquads.push(s); sent += s.units.length; }
       this.raidStart = this.t;
     }
     if (this.raiding) {

@@ -2,10 +2,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, TEAM_COLORS } from './game.js';
+import { W, D } from './world.js';
 
 const MAX = 400;
+const P = new THREE.Vector3(), GN = new THREE.Vector3();
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), C = new THREE.Color();
+const HONEY = new THREE.Color(0xd9962a), HEAL = new THREE.Color(0x7dff6a);
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 function ell(rx, ry, rz, x, y, z) { const g = new THREE.SphereGeometry(1, 14, 10); g.scale(rx, ry, rz); g.translate(x, y, z); return g; }
@@ -27,14 +30,17 @@ function antParts(type) {
     rod([.3 + .1 * hs, .32 + .05 * hs, .05], [.52 + .1 * hs, .55, .2], .018), rod([.52 + .1 * hs, .55, .2], [.7 + .1 * hs, .45, .26], .016),
     rod([.3 + .1 * hs, .32 + .05 * hs, -.05], [.52 + .1 * hs, .55, -.2], .018), rod([.52 + .1 * hs, .55, -.2], [.7 + .1 * hs, .45, -.26], .016),
   ];
-  if (type === 'soldier') body.push(rod([.38 + .12 * hs, .26, .06], [.62 + .14 * hs, .24, .02], .035 * hs), rod([.38 + .12 * hs, .26, -.06], [.62 + .14 * hs, .24, -.02], .035 * hs));
+  if (type === 'leaper') body.push(rod([.4 + .1 * hs, .28, .07], [.86 + .1 * hs, .3, .05], .022), rod([.4 + .1 * hs, .28, -.07], [.86 + .1 * hs, .3, -.05], .022), ell(.03, .03, .05, .86 + .1 * hs, .3, .03), ell(.03, .03, .05, .86 + .1 * hs, .3, -.03));   // long snap jaws
+  else if (type === 'sapper') body.push(ell(.06, .05, .2, .56 + .06 * hs, .2, 0), rod([.4 + .1 * hs, .24, .08], [.6 + .1 * hs, .16, .12], .04), rod([.4 + .1 * hs, .24, -.08], [.6 + .1 * hs, .16, -.12], .04));   // spade jaws
+  else if (type === 'soldier') body.push(rod([.38 + .12 * hs, .26, .06], [.62 + .14 * hs, .24, .02], .035 * hs), rod([.38 + .12 * hs, .26, -.06], [.62 + .14 * hs, .24, -.02], .035 * hs));
   else body.push(rod([.36 + .1 * hs, .25, .05], [.5 + .1 * hs, .24, .01], .02), rod([.36 + .1 * hs, .25, -.05], [.5 + .1 * hs, .24, -.01], .02));
   if (type === 'queen') body.push(ell(.32, .02, .12, -.35, .45, .16), ell(.32, .02, .12, -.35, .45, -.16));
+  const L = T.legs || 1;
   const legs = (phase) => {
     const out = [];
     [.1, 0, -.1].forEach((x, i) => [1, -1].forEach(side => {
       const fwd = ((i + (side > 0 ? 0 : 1)) % 2 === phase) ? .12 : -.1;
-      const hip = [x, .24, .06 * side], knee = [x + fwd * .5 + (i - 1) * -.12, .36, .26 * side], foot = [x + fwd + (i - 1) * -.22, 0, .38 * side];
+      const hip = [x, .24, .06 * side], knee = [x + fwd * .5 + (i - 1) * -.12 * L, .36 + .2 * (L - 1), .26 * side * L], foot = [x + (fwd + (i - 1) * -.22) * L, 0, .38 * side * L];
       out.push(rod(hip, knee, .022), rod(knee, foot, .018));
     }));
     return out;
@@ -112,6 +118,8 @@ export class AntRenderer {
     const ag = new THREE.SphereGeometry(.17, 10, 8); ag.scale(1.3, .9, 1);
     this.aphids = new THREE.InstancedMesh(ag, new THREE.MeshStandardMaterial({ color: 0x9fe04a, roughness: .35, emissive: 0x1a3300 }), 64); this.aphids.frustumCulled = false; scene.add(this.aphids);
     this.plants = [];
+    // living bridge: the water surface held up by bridgers, drawn as a mat of dark legs and bodies
+    this.bridge = new THREE.InstancedMesh(new THREE.BoxGeometry(1.01, .06, 1.01), new THREE.MeshStandardMaterial({ color: 0x2e2117, roughness: .9, transparent: true, opacity: .5, depthWrite: false }), 600); this.bridge.frustumCulled = false; this.bridge.count = 0; scene.add(this.bridge);
     this.teamCols = TEAM_COLORS.map(c => new THREE.Color(c));
   }
   setXray(on) {
@@ -119,13 +127,20 @@ export class AntRenderer {
     for (const m of [this.mat, this.legMat, this.carry.material]) { m.depthTest = !on; m.transparent = on; m.needsUpdate = true; }
   }
   update(game, sel, hidden, t) {
+    { const w = game.world; let n = 0; for (const i of w.bridge) { if (n >= 600) break; const y = (i / (W * D)) | 0, x = i % W, z = ((i / W) | 0) % D; tmpM.makeTranslation(x + .5, y + .03, z + .5); this.bridge.setMatrixAt(n++, tmpM); } this.bridge.count = n; this.bridge.instanceMatrix.needsUpdate = true; }
     const counts = {}, ri = { n: 0 }, ci = { n: 0 };
     for (const type in this.sets) counts[type] = 0;
     for (const u of game.units) {
       if (hidden(u)) continue;
       const set = this.sets[u.type], i = counts[u.type]++;
-      X.copy(u.fwd); Y.copy(u.up).normalize(); X.addScaledVector(Y, -X.dot(Y)); if (X.lengthSq() < 1e-4) X.set(1, 0, 0).addScaledVector(Y, -Y.x); X.normalize(); Z.crossVectors(X, Y);
-      tmpM.makeBasis(X, Y, Z).setPosition(u.pos);
+      // sit on the smooth ground mesh rather than the cell grid underneath it
+      P.copy(u.pos); Y.copy(u.up).normalize();
+      if (this.ground && Y.y > .75 && u.type !== 'tower') {
+        const g = this.ground(u.pos.x, u.pos.y, u.pos.z);
+        if (g) { const dy = Math.max(-.9, Math.min(.9, g.y + .04 - u.pos.y)); u.ly = u.ly === undefined ? dy : u.ly + (dy - u.ly) * .35; P.y += u.ly; GN.copy(g.n); if (GN.y > .3) Y.lerp(GN, .7).normalize(); }
+      } else if (u.ly) u.ly = 0;
+      X.copy(u.fwd); X.addScaledVector(Y, -X.dot(Y)); if (X.lengthSq() < 1e-4) X.set(1, 0, 0).addScaledVector(Y, -Y.x); X.normalize(); Z.crossVectors(X, Y);
+      tmpM.makeBasis(X, Y, Z).setPosition(P);
       if (u.type === 'tower') { X.set(u.fwd.x, 0, u.fwd.z); if (X.lengthSq() < .01) X.set(1, 0, 0); X.normalize(); Y.set(0, 1, 0); Z.crossVectors(X, Y); tmpM.makeBasis(X, Y, Z).setPosition(u.pos); }
       if (u.type === 'queen') { tmpS.set(1, 1 + Math.sin(t * 2) * .03, 1); tmpM.scale(tmpS); }
       set.body.setMatrixAt(i, tmpM);
@@ -133,11 +148,13 @@ export class AntRenderer {
       set.legA.setMatrixAt(i, a ? tmpM : ZERO); set.legB.setMatrixAt(i, a ? ZERO : tmpM);
       const T = TYPES[u.type];
       if (T.color) C.set(T.color); else if (u.type === 'tower') C.set(0x9a6a44).lerp(this.teamCols[u.team], .35); else C.copy(this.teamCols[u.team]);
+      if (u.type === 'honeypot') C.lerp(HONEY, .55);
+      if (u.healT && t - u.healT < .3) C.lerp(HEAL, .6);
       if (u.hitT && t - u.hitT < .12) C.setRGB(1, .9, .8);
       set.body.setColorAt(i, C); C.multiplyScalar(u.type === 'spider' ? .7 : .8); set.legA.setColorAt(i, C); set.legB.setColorAt(i, C);
-      if (sel.has(u.squad)) { tmpM.makeTranslation(u.pos.x, u.pos.y + .02, u.pos.z); this.rings.setMatrixAt(ri.n++, tmpM); }
+      if (sel.has(u.squad)) { tmpM.makeTranslation(P.x, P.y + .02, P.z); this.rings.setMatrixAt(ri.n++, tmpM); }
       if (u.carry) {
-        tmpP.copy(u.pos).addScaledVector(X, .55 * TYPES[u.type].s).addScaledVector(Y, .25);
+        tmpP.copy(P).addScaledVector(X, .55 * TYPES[u.type].s).addScaledVector(Y, .25);
         tmpM.makeTranslation(tmpP.x, tmpP.y, tmpP.z); this.carry.setMatrixAt(ci.n, tmpM);
         this.carry.setColorAt(ci.n++, C.set(u.carry === 'food' ? 0xf0cf72 : u.carry === 'dew' ? 0xc8f07a : 0x7a5634));
       }

@@ -33,7 +33,7 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 ## Prototype v0: what works
 
 - Smooth terrain: soil, tunnels and water are meshed smoothly (surface nets) on top of the cell grid the game runs on.
-- Strategy: unit counters (soldiers > acid gunners > shieldheads > soldiers; scouts > workers), home-ground bonus (+25% damage, -20% damage taken near your own nest), and contested aphid plants that only the side holding them can milk.
+- Strategy: unit counters (soldiers > acid gunners > shieldheads > soldiers and leapers; leapers > gunners and honeypots; guards > scouts and leapers; sappers > towers; scouts > workers), home-ground bonus (+25% damage, -20% damage taken near your own nest), and contested aphid plants that only the side holding them can milk.
 - The enemy AI counters the army types it has seen, raids your foragers with scouts, guards an aphid plant and pulls back from losing raids.
 
 - A voxel antarium (96 × 64 × 36 cells) with soil layers, rocks, a pond, crumbs and two aphid plants.
@@ -55,6 +55,8 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 - Underground fog: tunnels you have not explored look like solid soil; enemy digging you can't see shows as purple pings.
 - Plan mode slows time and turns on X-ray. Warbands save groups of squads.
 - Shieldhead squads of 3: slow and very tough.
+- Full roster of nine ant types. Guards (cheap, best at home), leapers (jump up to 9 cells onto gunners, honeypots or the queen), sappers (dig 5× faster when idle, cave in towers, disarm traps), bridgers (chain up on the pond to make a bridge any ant can walk on) and honeypots (follow the army and heal it for food). The enemy AI fields them too.
+- Ants sit on the smooth ground mesh instead of floating on the cell grid.
 - Orders show the route for a moment; in X-ray, right-click goes to the tunnel under the cursor. Workers carry two soil pellets per trip.
 
 ### Controls
@@ -80,4 +82,5 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 | Space | Plan mode (slow time, X-ray) |
 | P, H | Pause, help |
 | 5 | Hatch a shieldhead squad |
+| Shift+1..5 | Hatch guards / leapers / sappers / bridgers / honeypots |
 | Ctrl+6..9 / 6..9 | Save / select a warband (twice jumps the camera) |

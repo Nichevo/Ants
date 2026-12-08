@@ -56,10 +56,7 @@
   <span title="Food stored / storage limit (granaries raise it)"><span class="k">Food</span><b id="food">0</b></span>
   <span title="Squads / squad limit (barracks raise it)"><span class="k">Squads</span><b id="sqv">0</b></span>
   <span><span class="k">Workers</span><b id="nW">0</b></span>
-  <span><span class="k">Soldiers</span><b id="nS">0</b></span>
-  <span><span class="k">Gunners</span><b id="nG">0</b></span>
-  <span><span class="k">Scouts</span><b id="nSc">0</b></span>
-  <span><span class="k">Shieldheads</span><b id="nSh">0</b></span>
+  <span title="Army ants"><span class="k">Army</span><b id="nA">0</b></span>
   <span><span class="k">Towers</span><b id="nT">0</b></span>
   <span title="Soil pellets being carried to the spoil heap"><span class="k">Soil carried</span><b id="soil">0</b></span>
   <span><span class="k">Dug</span><b id="dugv">0</b></span>
@@ -78,6 +75,11 @@
       <button data-hatch="gunner" data-tip="Ranged. Strong vs shieldheads, weak vs soldiers"><span>Acid gunner squad ×6 <small>[3]</small></span><small>75 food</small></button>
       <button data-hatch="scout" data-tip="Fast, sees far. Strong vs workers, weak vs everything else"><span>Scout pair ×2 <small>[4]</small></span><small>30 food</small></button>
       <button data-hatch="shield" data-tip="Very tough. Strong vs soldiers, weak vs acid gunners"><span>Shieldhead squad ×3 <small>[5]</small></span><small>70 food</small></button>
+      <button data-hatch="guard" data-tip="Cheap, quick to hatch, fight 60% harder near your nest. Strong vs scouts, leapers and insects; weak vs soldiers and gunners"><span>Guard squad ×6 <small>[⇧1]</small></span><small>35 food</small></button>
+      <button data-hatch="leaper" data-tip="Jump up to 9 cells onto a target, over gaps and water, and go for gunners, honeypots and the queen first. Weak vs shieldheads and guards"><span>Leaper squad ×3 <small>[⇧2]</small></span><small>65 food</small></button>
+      <button data-hatch="sapper" data-tip="Idle sappers dig your marked cells 5× faster than workers (no hauling). They wreck towers (a tower they kill caves in and hurts the ants around it) and disarm pit traps"><span>Sapper squad ×3 <small>[⇧3]</small></span><small>60 food</small></button>
+      <button data-hatch="bridger" data-tip="Never drown. Park them in water and your ants within 3 cells cross it without drowning or slowing down. Weak in a fight"><span>Bridger squad ×6 <small>[⇧4]</small></span><small>40 food</small></button>
+      <button data-hatch="honeypot" data-tip="Follow your army and heal hurt ants within 4 cells (5 hp a second each, paid from your food: 1 food per 5 hp). Don't fight; leapers and scouts hunt them"><span>Honeypot pair ×2 <small>[⇧5]</small></span><small>70 food</small></button>
     </div>
     <div style="margin-top:8px" id="queue"></div>
   </div>
@@ -136,7 +138,7 @@
       <tr><td>Defenses</td><td>B places a spitter tower (50 food, shoots anything hostile within 8 cells). N hides a pit trap (20 food, springs once on the first enemy: 30 damage and a 3 second stun nearby). Place them on flat ground, inside your nest or outside</td></tr>
       <tr><td>Insects</td><td>Beetles wander and fight back when attacked; killing one leaves 40 food. Wolf spiders hunt ants on the surface. They attack either colony</td></tr>
       <tr><td>Scouts</td><td>Scout pairs (4) are fast and see 20 cells, almost twice as far as other ants. Use them to find raids before they arrive</td></tr>
-      <tr><td>Counters</td><td>Soldiers beat acid gunners, gunners beat shieldheads, shieldheads beat soldiers, scouts murder workers. The enemy fields the same types and switches to counter what it has seen of your army, so mix yours</td></tr>
+      <tr><td>Counters</td><td>Soldiers beat acid gunners, gunners beat shieldheads, shieldheads beat soldiers and leapers, leapers beat gunners and honeypots, guards beat scouts and leapers, scouts murder workers, sappers wreck towers. The enemy fields the same types and switches to counter what it has seen of your army, so mix yours</td></tr>
       <tr><td>Home ground</td><td>Ants near their own royal chamber or entrance deal 25% more damage and take 20% less. Attacking a nest is hard: bring more, or lure the enemy out</td></tr>
       <tr><td>Aphid plants</td><td>The side with more army ants within the ring (green yours, red theirs) controls the plant; only their workers can milk it. Honeydew is the best steady food, so the plants are worth fighting over. Expect enemy scouts to raid your foragers</td></tr>
       <tr><td>Hive</td><td>Stamp chambers (C) and pick their use in the Tools panel. Once dug out: a nursery makes eggs hatch 25% faster (up to 2), a granary adds 250 food storage, a barracks adds 3 squads to your limit (you start with 6)</td></tr>
@@ -144,6 +146,7 @@
       <tr><td>Plan mode</td><td>Space slows time to a crawl and turns on X-ray, so you can lay out digs and orders calmly. P pauses completely</td></tr>
       <tr><td>Warbands</td><td>Ctrl+6 to 9 saves the selected squads as a warband; 6 to 9 selects it again, press twice to jump the camera to it</td></tr>
       <tr><td>Shieldheads</td><td>Squads of 3 (5): slow but very tough, with a flat plug head. Park them in a tunnel to hold it</td></tr>
+      <tr><td>New ants</td><td>Shift+1 to 5. Guards (cheap home defenders, best near your nest). Leapers (jump onto gunners, honeypots and the queen). Sappers (dig 5× faster when idle, cave in towers, disarm traps). Bridgers (park them in the pond and your army crosses it safely: a short cut between the nests). Honeypots (follow the army and heal it, paid in food). Hover a hatch button for details</td></tr>
       <tr><td>Water</td><td>Dig a channel into the pond and the water flows in. Ants in deep water drown</td></tr>
       <tr><td>Food</td><td>Workers gather crumbs (5 food a trip) and milk the two aphid plants for honeydew (4 a trip, it regrows)</td></tr>
       <tr><td>Other</td><td>P pauses, H shows this help. The red AI gets +0.2 food per second on Normal (none on Easy, +1 on Hard) and always knows where your queen is. First raid: about 5 minutes on Easy, 3.5 on Normal, 2 on Hard</td></tr>

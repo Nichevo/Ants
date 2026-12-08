@@ -9,6 +9,11 @@ export const TYPES = {
   gunner: { hp: 22, spd: 2.5, dmg: 5, range: 6, cd: 1.4, cost: 75, time: 14, squad: 6, s: .95, head: .95, gaster: 1.55, label: 'Acid gunner squad' },
   shield: { hp: 130, spd: 1.9, dmg: 3, range: 1.5, cd: 1, cost: 70, time: 14, squad: 3, s: 1.12, head: 1.9, gaster: 1, label: 'Shieldhead squad' },
   scout: { hp: 14, spd: 5.2, dmg: 2, range: 1.4, cd: .8, cost: 30, time: 6, squad: 2, s: .72, head: .9, gaster: .75, label: 'Scout pair', sight: 20 },
+  guard: { hp: 22, spd: 3.5, dmg: 3.5, range: 1.4, cd: .7, cost: 35, time: 8, squad: 6, s: .85, head: 1.15, gaster: .9, label: 'Guard squad' },
+  leaper: { hp: 32, spd: 3.3, dmg: 6, range: 1.5, cd: 1, cost: 65, time: 13, squad: 3, s: .95, head: 1.2, gaster: .85, label: 'Leaper squad', leap: 9 },
+  sapper: { hp: 45, spd: 2.4, dmg: 4, range: 1.5, cd: 1, cost: 60, time: 12, squad: 3, s: 1, head: 1.3, gaster: 1.1, label: 'Sapper squad' },
+  bridger: { hp: 24, spd: 3.6, dmg: 2.5, range: 1.4, cd: .9, cost: 40, time: 9, squad: 6, s: .9, head: .9, gaster: .9, label: 'Bridger squad', legs: 1.5 },
+  honeypot: { hp: 60, spd: 2.2, dmg: 0, range: 0, cd: 1, cost: 70, time: 14, squad: 2, s: 1, head: .9, gaster: 2.1, label: 'Honeypot pair' },
   tower: { hp: 120, spd: 0, dmg: 6, range: 8, cd: 1.5, cost: 50, s: 1, label: 'Spitter tower', sight: 10, food: 0 },
   beetle: { hp: 170, spd: 1.5, dmg: 9, range: 2.2, cd: 1.3, s: 2.3, label: 'Beetle', food: 40, color: 0x2e6a52 },
   spider: { hp: 95, spd: 3.4, dmg: 11, range: 2.2, cd: 1.1, s: 2, label: 'Wolf spider', food: 25, color: 0x6e5a44 },
@@ -24,13 +29,17 @@ export const ROOMS = {
 export const TRAP_COST = 20;
 // Who beats whom. Damage multipliers by attacker type, then defender type.
 export const COUNTERS = {
-  soldier: { gunner: 1.7, shield: .5, worker: 1.2 },
-  gunner: { shield: 2, soldier: .9 },
-  shield: { soldier: 1.7, scout: 1.3 },
-  scout: { worker: 3, gunner: 1.2, shield: .4 },
+  soldier: { gunner: 1.7, shield: .5, worker: 1.2, guard: 1.5, leaper: 1.3 },
+  gunner: { shield: 2, soldier: .9, guard: 1.6, leaper: .6 },
+  shield: { soldier: 1.7, scout: 1.3, leaper: 1.8, sapper: .6 },
+  scout: { worker: 3, gunner: 1.2, shield: .4, honeypot: 1.5 },
+  guard: { scout: 2, leaper: 1.6, sapper: 1.4, beetle: 1.5, spider: 1.5 },
+  leaper: { gunner: 1.6, honeypot: 2,  queen: 1.5, worker: 1.3, shield: .5 },
+  sapper: { tower: 5, queen: 1.5 },
 };
-export const STRONG = { soldier: 'acid gunners', gunner: 'shieldheads', shield: 'soldiers', scout: 'workers' };
-export const WEAK = { soldier: 'shieldheads', gunner: 'soldiers', shield: 'acid gunners', scout: 'everything else' };
+export const STRONG = { soldier: 'acid gunners and guards', gunner: 'shieldheads and guards', shield: 'soldiers and leapers', scout: 'workers', guard: 'scouts, leapers and insects, best at home', leaper: 'gunners and honeypots', sapper: 'towers and traps', bridger: 'nothing, but they float your ants across water', honeypot: 'nothing, but they heal ants nearby' };
+export const WEAK = { soldier: 'shieldheads', gunner: 'soldiers and leapers', shield: 'acid gunners', scout: 'everything else', guard: 'soldiers and gunners', leaper: 'shieldheads and guards', sapper: 'open fights', bridger: 'any fight', honeypot: 'leapers and scouts' };
+export const ARMY_TYPES = ['soldier', 'gunner', 'scout', 'shield', 'guard', 'leaper', 'sapper', 'bridger', 'honeypot'];
 
 let NEXT = 1;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -52,7 +61,7 @@ export class Game {
       for (let i = 0; i < 8; i++) this.spawn(c.team, 'worker', c.nest.royal);
       this.spawnSquad(c.team, 'soldier');
     }
-    this.traps = []; this.wildT = 40;
+    this.traps = []; this.rafts = []; this.wildT = 40;
     this.spawnWild('beetle'); this.spawnWild('spider');
   }
   // wild insects arrive at the middle of the tank, away from both nests
@@ -93,6 +102,7 @@ export class Game {
     if (rally) this.orderSquad(sq, { kind: 'move', cell: rally });
     return sq;
   }
+  floatCell(x, z) { const w = this.world; for (let y = w.top(x, z) + 1; y < H; y++) { if (w.floats(x, y, z)) return [x, y, z]; if (w.wet(x, y, z) <= .5) return null; } return null; }
   // ---- hive: what finished chambers give ----
   roomCount(team, type) { return this.colonies[team].rooms.filter(r => r.done && r.type === type).length; }
   foodCap(team) { return 250 + 250 * this.roomCount(team, 'granary'); }
@@ -124,7 +134,13 @@ export class Game {
   // ---- player commands ----
   orderSquad(sq, order) {
     if (order.kind === 'move' || order.kind === 'amove') {
-      const cells = spreadCells(this.world, order.cell, sq.units.length);
+      let cells = spreadCells(this.world, order.cell, sq.units.length);
+      // bridgers sent into water string out in a chain back toward where they came from: a living bridge
+      if (sq.type === 'bridger' && this.floatCell(order.cell[0], order.cell[2]) && sq.units.length) {
+        const w = this.world, t = order.cell, c = sq.units.reduce((a, u) => [a[0] + u.cell[0], a[1] + u.cell[2]], [0, 0]).map(v => v / sq.units.length);
+        let dx = c[0] - t[0], dz = c[1] - t[2]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+        cells = sq.units.map((_, k) => { const x = Math.round(t[0] + dx * k * 3.5), z = Math.round(t[2] + dz * k * 3.5); return this.floatCell(x, z) || nearestWalkable(w, x, w.top(x, z) + 1, z, 2) || t; });
+      }
       sq.units.forEach((u, i) => { u.order = { kind: order.kind, cell: cells[i] || order.cell }; this.go(u, u.order.cell, 0); });
     } else sq.units.forEach(u => { u.order = order; u.path = null; u.repath = 0; });
   }
@@ -135,7 +151,7 @@ export class Game {
   removeJob(team, x, y, z) { this.colonies[team].jobs.delete(this.world.idx(x, y, z)); }
 
   go(u, target, near) {
-    const p = findPath(this.world, u.cell, target, 30000, near);
+    const p = findPath(this.world, u.cell, target, 30000, near, u.type === 'bridger');
     u.path = p; u.pi = 1; return !!p;
   }
 
@@ -165,10 +181,16 @@ export class Game {
       for (const r of c.rooms) if (!r.done && this.roomProgress(r) >= 1) { r.done = true; if (c.team === 0) this.say(ROOMS[r.type].label + ' finished: ' + ROOMS[r.type].note + '.'); }
       c.food = Math.min(c.food, this.foodCap(c.team));
     }
+    // bridgers floating still on deep water link up: the surface around each one becomes walkable ground
+    this.rafts = this.units.filter(u => u.type === 'bridger' && !u.moving && w.floats(...u.cell));
+    w.bridge.clear();
+    for (const b of this.rafts) { const [x, y, z] = b.cell; for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = -1; dy <= 1; dy++) if (w.floats(x + dx, y + dy, z + dz)) w.bridge.add(w.idx(x + dx, y + dy, z + dz)); }
     for (const u of this.units) this.tickUnit(u, dt);
     // traps spring on the first enemy ant or insect that walks over them
     for (const t of this.traps) {
       if (!t.armed) continue;
+      const sap = this.units.find(u => u.type === 'sapper' && u.team !== t.team && dist(u.cell, t.cell) < 2.5);
+      if (sap) { t.armed = false; t.sprung = -99; if (sap.team === 0) this.say('Your sappers disarmed a pit trap.'); else if (t.team === 0) this.say('Enemy sappers disarmed one of your traps.'); continue; }
       for (const u of this.units) if (u.team !== t.team && u.type !== 'tower' && Math.abs(u.cell[0] - t.cell[0]) <= 1 && Math.abs(u.cell[1] - t.cell[1]) <= 1 && Math.abs(u.cell[2] - t.cell[2]) <= 1) {
         t.armed = false; t.sprung = this.time;
         for (const v of this.units) if (v.team !== t.team && v.type !== 'tower' && dist(v.cell, t.cell) < 2.6) { this.hurt(v, 30, null); v.stun = this.time + 3; }
@@ -186,6 +208,7 @@ export class Game {
     if (dead.length) {
       for (const u of dead) {
         if (u.task && u.task.job) u.task.job.claim = null;
+        if (u.type === 'tower' && u.killedBy === 'sapper') this.caveIn(u);
         const fd = TYPES[u.type].food ?? (u.type === 'queen' ? 20 : u.type === 'worker' ? 0 : 2); if (fd) this.addFood(u.cell, fd);
         if (u.team === WILD && u.killer === 0) this.say(TYPES[u.type].label + ' killed! It left ' + fd + ' food.');
         if (u.squad) u.squad.units = u.squad.units.filter(x => x !== u);
@@ -195,6 +218,15 @@ export class Game {
     }
     for (const c of this.colonies) if (c.queen.hp <= 0 && !this.over) this.over = c.team === 0 ? 'lose' : 'win';
   }
+  // sappers undermine a tower: the ground under it collapses and hurts the defenders around it
+  caveIn(t) {
+    const w = this.world, [x, y, z] = t.cell;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let dy = 1; dy <= 2; dy++) if (w.inb(x + dx, y - dy, z + dz) && diggable(w.vox[w.idx(x + dx, y - dy, z + dz)])) w.dig(x + dx, y - dy, z + dz);
+    for (const v of this.units) if (v.team === t.team && v !== t && v.type !== 'queen' && dist(v.cell, t.cell) < 3.5) { this.hurt(v, 25, null); v.stun = this.time + 2; }
+    this.say(t.team === 0 ? 'Enemy sappers caved in one of your towers!' : 'Your sappers caved in an enemy tower!');
+  }
+  // bridgers swim, and ants on a bridge are carried over the water
+  bridged(u) { return u.type === 'bridger' || this.world.bridge.has(this.world.idx(...u.cell)); }
   addFood(cell, amount) {
     const w = this.world, near = w.food.find(f => Math.hypot(f.x - cell[0], f.y - cell[1], f.z - cell[2]) < 2.5);
     if (near) near.amount += amount; else w.food.push({ x: cell[0], y: cell[1], z: cell[2], amount });
@@ -202,13 +234,13 @@ export class Game {
   // fighting on your own ground: +25% damage dealt, -20% damage taken near your royal chamber or entrance
   atHome(u) { const c = this.colonies[u.team]; if (!c) return false; const n = c.nest; return dist(u.cell, n.royal) < 16 || dist(u.cell, n.entrance) < 12; }
   hurt(u, dmg, src) {
-    if (src) { dmg *= (COUNTERS[src.type] && COUNTERS[src.type][u.type]) || 1; if (this.atHome(src)) dmg *= 1.25; }
+    if (src) { dmg *= (COUNTERS[src.type] && COUNTERS[src.type][u.type]) || 1; if (this.atHome(src)) dmg *= src.type === 'guard' ? 1.6 : 1.25; }
     if (this.atHome(u) && u.type !== 'queen') dmg *= .8;
-    u.hp -= dmg; u.hitT = this.time; if (src) { u.killer = src.team; if (u.team === WILD) u.aggro = src; }
+    u.hp -= dmg; u.hitT = this.time; if (src) { u.killer = src.team; u.killedBy = src.type; if (u.team === WILD) u.aggro = src; }
     if (u.type === 'queen' && u.team === 0 && (!this.lastQ || this.time - this.lastQ > 8)) { this.lastQ = this.time; this.say('Your queen is under attack!'); }
     // the hit unit and its squad fight back
-    if (src && src.hp > 0 && u.type !== 'worker' && u.type !== 'queen' && (!u.order || u.order.kind !== 'move')) {
-      if (u.squad) u.squad.units.forEach(m => { if (!m.order || m.order.kind !== 'move') m.order = { kind: 'attack', target: src, resume: m.order && m.order.kind === 'amove' ? m.order : (m.order && m.order.resume) || null }; });
+    if (src && src.hp > 0 && u.type !== 'worker' && u.type !== 'queen' && u.type !== 'honeypot' && (!u.order || u.order.kind !== 'move')) {
+      if (u.squad) u.squad.units.forEach(m => { if (m.type === 'honeypot' || m.leap || (m.type === 'bridger' && this.world.floats(...m.cell))) return; if (!m.order || m.order.kind !== 'move') m.order = { kind: 'attack', target: src, resume: m.order && m.order.kind === 'amove' ? m.order : (m.order && m.order.resume) || null }; });
     }
   }
 
@@ -222,7 +254,12 @@ export class Game {
     const T = TYPES[u.type], w = this.world, col = this.colonies[u.team];
     u.cd -= dt; u.think -= dt; u.repath -= dt;
     // drowning
-    if (w.wet(...u.cell) > 0.5) { u.hp -= 4 * dt; if (u.type !== 'queen') { const up = nearestWalkable(w, u.cell[0], u.cell[1] + 1, u.cell[2], 2); if (up) { u.cell = up; u.path = null; } } }
+    if (u.leap) { this.leapStep(u, dt); return; }
+    // the bridge broke up under this ant: it gets dunked and scrambles to the nearest footing
+    if (u.type !== 'tower' && u.type !== 'queen' && !w.walkable(...u.cell) && !(u.type === 'bridger' && w.floats(...u.cell))) {
+      const nw = nearestWalkable(w, u.cell[0], u.cell[1], u.cell[2], 4); if (nw) { if (w.floats(...u.cell)) this.hurt(u, 4, null); u.cell = nw; u.pos.set(nw[0] + .5, nw[1] + .05, nw[2] + .5); u.path = null; u.repath = 0; }
+    }
+    if (w.wet(...u.cell) > 0.5 && !this.bridged(u)) { u.hp -= 4 * dt; if (u.type !== 'queen') { const up = nearestWalkable(w, u.cell[0], u.cell[1] + 1, u.cell[2], 2); if (up) { u.cell = up; u.path = null; } } }
     if (u.type === 'queen') {
       // the queen bites ants that reach her
       if (u.cd <= 0) { const e = this.enemiesNear(u, 2.2); if (e) { u.cd = 1; this.hurt(e, 5, u); } }
@@ -230,7 +267,8 @@ export class Game {
     }
     if (u.type === 'tower') { if (u.cd <= 0) { const e = this.enemiesNear(u, T.range); if (e) { u.cd = T.cd; u.fwd.copy(e.pos).sub(u.pos).setY(0).normalize(); this.shots.push({ p: u.pos.clone().add(new THREE.Vector3(0, 1.6, 0)), target: e, dmg: T.dmg, src: u }); } } return; }
     if (u.stun && this.time < u.stun) { u.moving = false; return; }
-    if (u.type === 'worker') this.workerThink(u, col, dt);
+    if (u.type === 'honeypot') this.honeypotThink(u, col, dt);
+    else if (u.type === 'worker') this.workerThink(u, col, dt);
     else if (u.team === WILD) this.wildThink(u, T, dt);
     else this.armyThink(u, T, dt);
     this.move(u, T, dt);
@@ -241,10 +279,10 @@ export class Game {
     u.moving = false;
     if (!u.path || u.pi >= u.path.length) return;
     const nx = u.path[u.pi];
-    if (!w.walkable(...nx)) { u.path = null; return; }
+    if (!w.walkable(...nx) && !(u.type === 'bridger' && w.floats(...nx))) { u.path = null; return; }
     const n = w.surfaceNormal(nx[0], nx[1], nx[2], new THREE.Vector3());
     const tgt = new THREE.Vector3(nx[0] + .5 - n.x * .45, nx[1] + .5 - n.y * .45, nx[2] + .5 - n.z * .45);
-    const d = tgt.clone().sub(u.pos), l = d.length(), spd = T.spd * (w.wet(...nx) > .1 ? .5 : 1);
+    const d = tgt.clone().sub(u.pos), l = d.length(), spd = T.spd * (w.wet(...nx) > .1 && !this.bridged(u) ? .5 : 1);
     if (l < .05 || l < spd * dt) { u.pos.copy(tgt); u.cell = nx.slice(); u.pi++; }
     else { u.pos.addScaledVector(d, spd * dt / l); }
     if (l > .01) u.fwd.lerp(d.normalize(), Math.min(1, dt * 10));
@@ -321,21 +359,79 @@ export class Game {
     }
   }
 
+  // ---- honeypots: heal hurt ants nearby (paid from the colony's food) and tag along behind the army ----
+  honeypotThink(u, c, dt) {
+    u.heal = (u.heal || 0) - dt;
+    if (u.heal <= 0) {
+      u.heal = 1; u.healing = false;
+      for (const v of this.units) if (v.team === u.team && v.hp < v.max && v.hp > 0 && v.type !== 'tower' && v.pos.distanceToSquared(u.pos) < 20 && c.food >= 1) { const h = Math.min(5, v.max - v.hp); v.hp += h; c.food -= h * .2; u.healing = true; v.healT = this.time; }
+    }
+    if (u.order) { const o = u.order; if (o.kind === 'attack') u.order = null; else if ((!u.path || u.pi >= u.path.length) && dist(u.cell, o.cell) < 2.5) u.order = null; else if ((!u.path || u.pi >= u.path.length) && u.repath <= 0) { u.repath = 2; this.go(u, o.cell, 1.5); } return; }
+    // no orders: follow the nearest friendly army ant within 18 cells, staying a couple of cells behind
+    if (u.repath > 0) return; u.repath = 1.5;
+    let best = null, bd = 18; for (const v of this.units) { if (v.team !== u.team || !v.squad || v.type === 'honeypot' || v.type === 'scout') continue; const d = v.pos.distanceTo(u.pos); if (d < bd) { bd = d; best = v; } }
+    if (best && bd > 3) this.go(u, best.cell, 2.5);
+  }
+  // ---- leapers: a jumping pounce onto a target up to 9 cells away, over gaps and water ----
+  canLeap(u, t) {
+    const w = this.world, d = u.pos.distanceTo(t.pos);
+    if (d < 2.5 || d > TYPES.leaper.leap || Math.abs(t.pos.y - u.pos.y) > 4 || (u.leapCd || 0) > this.time) return false;
+    const a = u.pos.clone().add(new THREE.Vector3(0, .6, 0)), b = t.pos.clone().add(new THREE.Vector3(0, .6, 0)), n = Math.ceil(d * 2);
+    for (let k = 1; k < n; k++) { const p = a.clone().lerp(b, k / n); p.y += Math.sin(Math.PI * k / n) * (1 + d * .15); if (w.solid(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z))) return false; }
+    return true;
+  }
+  leapStep(u, dt) {
+    const L = u.leap; L.t += dt / L.dur; const k = Math.min(1, L.t);
+    u.pos.copy(L.a).lerp(L.b, k); u.pos.y += Math.sin(Math.PI * k) * L.h; u.moving = false;
+    if (k < 1) return;
+    u.leap = null; const c = nearestWalkable(this.world, Math.floor(L.b.x), Math.floor(L.b.y + .3), Math.floor(L.b.z), 3);
+    if (c) { u.cell = c; u.pos.set(c[0] + .5, c[1] + .05, c[2] + .5); }
+    u.path = null; u.repath = 0; u.cd = 0;
+    if (L.target.hp > 0 && L.target.pos.distanceTo(u.pos) < 2.5) { this.hurt(L.target, 7, u); if (L.target.type !== 'queen') L.target.stun = this.time + .8; }
+  }
+  // leapers go for the back line: gunners, honeypots and the queen first
+  pickTarget(u, r) {
+    if (u.type !== 'leaper') return this.enemiesNear(u, r);
+    let best = null, bs = Infinity;
+    for (const o of this.units) { if (o.team === u.team || o.hp <= 0) continue; const d = u.pos.distanceTo(o.pos); if (d > r + 3) continue; const sc = d - (o.type === 'gunner' || o.type === 'honeypot' ? 6 : o.type === 'queen' ? 4 : 0); if (sc < bs) { bs = sc; best = o; } }
+    return best;
+  }
+  // ---- sappers: with no orders they dig your marked cells five times faster than workers, packing the soil into the walls ----
+  sapperDig(u, c, dt) {
+    const w = this.world, t = u.task;
+    if (t && t.kind === 'dig') {
+      if (u.work > 0) { u.work -= dt; if (u.work <= 0) { const j = t.job; w.dig(j.x, j.y, j.z); c.jobs.delete(w.idx(j.x, j.y, j.z)); c.dug++; u.task = null; } return true; }
+      if (!u.path || u.pi >= u.path.length) { const j = t.job; if (dist(u.cell, [j.x, j.y, j.z]) < 2.2 && diggable(w.vox[w.idx(j.x, j.y, j.z)])) { u.work = .11; return true; } j.claim = null; j.fail = this.time + 4; u.task = null; }
+      return true;
+    }
+    if (!c.jobs.size || u.think > 0) return false;
+    u.think = .5;
+    let best = null, bd = 30, n = 0;
+    for (const j of c.jobs.values()) { if (n++ > 400) break; if ((j.claim && j.claim.hp > 0 && j.claim.task && j.claim.task.job === j) || j.fail > this.time || !this.exposed(j)) continue; const d = dist(u.cell, [j.x, j.y, j.z]); if (d < bd) { bd = d; best = j; } }
+    if (best && this.go(u, [best.x, best.y, best.z], 1.8)) { best.claim = u; u.task = { kind: 'dig', job: best }; return true; }
+    return false;
+  }
+
   // ---- army: squads follow orders, then fight what is near ----
   armyThink(u, T, dt) {
     const o = u.order;
     if (o && o.kind === 'attack' && o.target.hp <= 0) { u.order = o.resume || null; if (u.order) { u.path = null; u.repath = 0; } }
     let target = null;
     if (u.order && u.order.kind === 'attack') target = u.order.target;
-    else if (!u.order || u.order.kind === 'amove') target = this.enemiesNear(u, u.order ? 9 : 6.5);
+    else if (u.type === 'bridger' && !u.order && this.world.floats(...u.cell)) target = null;   // a bridge holds its place
+    else if (!u.order || u.order.kind === 'amove') target = this.pickTarget(u, u.order ? 9 : 6.5);
+    if (target && u.task) { if (u.task.job) u.task.job.claim = null; u.task = null; u.work = 0; }
     if (target) {
       const d = u.pos.distanceTo(target.pos);
+      if (u.type === 'leaper' && d > T.range && this.canLeap(u, target)) { u.leap = { a: u.pos.clone(), b: target.pos.clone(), t: 0, dur: .35 + d * .04, h: 1 + d * .15, target }; u.leapCd = this.time + 7; u.fwd.copy(target.pos).sub(u.pos).setY(0).normalize(); return; }
       if (d <= T.range) {
         u.path = null; u.fwd.lerp(target.pos.clone().sub(u.pos).normalize(), .3);
         if (u.cd <= 0) { u.cd = T.cd; if (u.type === 'gunner') this.shots.push({ p: u.pos.clone().add(u.up.clone().multiplyScalar(.6)), target, dmg: T.dmg, src: u }); else this.hurt(target, T.dmg, u); }
       } else if (u.repath <= 0) { u.repath = .8 + Math.random() * .4; this.go(u, target.cell, Math.max(1, T.range * .8)); }
       return;
     }
+    if (o && u.task) { if (u.task.job) u.task.job.claim = null; u.task = null; u.work = 0; }
+    if (!o && u.type === 'sapper' && this.sapperDig(u, this.colonies[u.team], dt)) return;
     if (o && (o.kind === 'move' || o.kind === 'amove')) {
       if (!u.path || u.pi >= u.path.length) { if (dist(u.cell, o.cell) < 2.5 || u.repath <= 0) { if (dist(u.cell, o.cell) < 2.5) u.order = null; else { u.repath = 2; this.go(u, o.cell, 1.5); } } }
     }
