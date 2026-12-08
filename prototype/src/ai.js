@@ -1,0 +1,65 @@
+// Enemy colony brain. It plays by the same rules as you (same ant types, same costs, same digging),
+// with one openly stated bonus: +0.5 food per second. It knows where your nest is (it "smells" it).
+import { TYPES } from './game.js';
+import { nearestWalkable } from './path.js';
+
+export class EnemyAI {
+  constructor(game, team = 1, opts = {}) {
+    this.g = game; this.team = team; this.t = 0; this.think = 0;
+    this.bonus = opts.bonus ?? 0.5;
+    this.firstAttack = opts.firstAttack ?? 150;   // seconds before it may launch its first raid
+    this.raidSize = opts.raidSize ?? 12;          // army ants needed to raid
+    this.dugChamber = false; this.wave = 0; this.raiding = false;
+  }
+  update(dt) {
+    const g = this.g, c = g.colonies[this.team];
+    if (g.over) return;
+    c.food += this.bonus * dt;
+    this.t += dt; this.think -= dt;
+    if (this.think > 0) return;
+    this.think = 1;
+    const mine = g.units.filter(u => u.team === this.team);
+    const workers = mine.filter(u => u.type === 'worker').length;
+    const army = mine.filter(u => u.type === 'soldier' || u.type === 'gunner');
+    const squads = g.squads.filter(s => s.team === this.team);
+
+    // economy: keep 12-16 workers, then build army
+    if (c.queue.length < 2) {
+      if (workers < Math.min(16, 10 + this.t / 30)) g.hatch(this.team, 'worker');
+      else g.hatch(this.team, army.filter(u => u.type === 'soldier').length > army.filter(u => u.type === 'gunner').length * 1.5 ? 'gunner' : 'soldier');
+    }
+    // after a while, dig a second chamber (so its workers haul soil like yours do)
+    if (!this.dugChamber && this.t > 40) {
+      this.dugChamber = true; c.digShare = .3;
+      const r = c.nest.royal, w = g.world;
+      for (let x = -3; x <= 3; x++) for (let y = 0; y <= 2; y++) for (let z = -2; z <= 2; z++) g.addJob(this.team, r[0] + x, r[1] + y, r[2] - 9 + z);
+      for (let k = 0; k <= 6; k++) for (let y = 0; y <= 1; y++) g.addJob(this.team, r[0], r[1] + y, r[2] - 3 - k);
+    }
+    // defend: any of your army near its nest gets attacked by idle squads
+    const home = c.nest.royal, ent = c.nest.entrance;
+    const intruder = g.units.find(u => u.team !== this.team && u.type !== 'worker' && (dist(u.cell, home) < 16 || dist(u.cell, ent) < 12));
+    if (intruder && !this.raiding) {
+      for (const s of squads) if (!s.units.some(u => u.order && u.order.kind === 'attack')) g.orderSquad(s, { kind: 'attack', target: intruder });
+      return;
+    }
+    // raid: once big enough, send everything at your queen
+    if (!this.raiding && this.t > this.firstAttack && army.length >= this.raidSize + this.wave * 4) {
+      this.raiding = true; this.wave++;
+      g.say('Enemy raid incoming! (wave ' + this.wave + ')');
+      const q = g.colonies[1 - this.team].queen, w = g.world;
+      const tgt = nearestWalkable(w, q.cell[0], q.cell[1], q.cell[2], 4) || g.colonies[1 - this.team].nest.entrance;
+      for (const s of squads) g.orderSquad(s, { kind: 'amove', cell: tgt });
+      this.raidStart = this.t;
+    }
+    if (this.raiding) {
+      // re-issue the push now and then; call it off when the army is mostly dead
+      if (army.length < 4 || this.t - this.raidStart > 120) { this.raiding = false; for (const s of squads) g.orderSquad(s, { kind: 'amove', cell: nearestWalkable(g.world, ent[0] - 5, ent[1] + 1, ent[2], 5) || ent }); }
+      else if (Math.floor(this.t) % 10 === 0) {
+        const q = g.colonies[1 - this.team].queen;
+        const tgt = nearestWalkable(g.world, q.cell[0], q.cell[1], q.cell[2], 4);
+        for (const s of squads) if (s.units.every(u => !u.order)) g.orderSquad(s, { kind: 'amove', cell: tgt });
+      }
+    }
+  }
+}
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);

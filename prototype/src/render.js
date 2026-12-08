@@ -1,0 +1,147 @@
+// Drawing the ants and small things with instanced meshes (one draw call per part per ant type).
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TYPES, TEAM_COLORS } from './game.js';
+
+const MAX = 400;
+const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
+const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), C = new THREE.Color();
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+function ell(rx, ry, rz, x, y, z) { const g = new THREE.SphereGeometry(1, 14, 10); g.scale(rx, ry, rz); g.translate(x, y, z); return g; }
+function rod(a, b, r) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), l = d.length();
+  const g = new THREE.CylinderGeometry(r * .8, r, l, 5, 1); g.translate(0, l / 2, 0);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate(...a); return g;
+}
+function strip(g) { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal') n.deleteAttribute(k); return n; }
+
+// Ant model: +x forward, +y up, feet at y=0. Sizes in cells.
+function antParts(type) {
+  const T = TYPES[type], s = T.s * .55, gs = T.gaster, hs = T.head;
+  const body = [
+    ell(.30 * gs, .22 * gs, .22 * gs, -.42 - .08 * gs, .30 + .02 * gs, 0),   // gaster
+    ell(.07, .06, .06, -.2, .27, 0),                                       // petiole
+    ell(.20, .11, .11, 0, .27, 0),                                         // thorax
+    ell(.14 * hs, .12 * hs, .13 * hs, .26 + .06 * hs, .30, 0),             // head
+    rod([.3 + .1 * hs, .32 + .05 * hs, .05], [.52 + .1 * hs, .55, .2], .018), rod([.52 + .1 * hs, .55, .2], [.7 + .1 * hs, .45, .26], .016),
+    rod([.3 + .1 * hs, .32 + .05 * hs, -.05], [.52 + .1 * hs, .55, -.2], .018), rod([.52 + .1 * hs, .55, -.2], [.7 + .1 * hs, .45, -.26], .016),
+  ];
+  if (type === 'soldier') body.push(rod([.38 + .12 * hs, .26, .06], [.62 + .14 * hs, .24, .02], .035 * hs), rod([.38 + .12 * hs, .26, -.06], [.62 + .14 * hs, .24, -.02], .035 * hs));
+  else body.push(rod([.36 + .1 * hs, .25, .05], [.5 + .1 * hs, .24, .01], .02), rod([.36 + .1 * hs, .25, -.05], [.5 + .1 * hs, .24, -.01], .02));
+  if (type === 'queen') body.push(ell(.32, .02, .12, -.35, .45, .16), ell(.32, .02, .12, -.35, .45, -.16));
+  const legs = (phase) => {
+    const out = [];
+    [.1, 0, -.1].forEach((x, i) => [1, -1].forEach(side => {
+      const fwd = ((i + (side > 0 ? 0 : 1)) % 2 === phase) ? .12 : -.1;
+      const hip = [x, .24, .06 * side], knee = [x + fwd * .5 + (i - 1) * -.12, .36, .26 * side], foot = [x + fwd + (i - 1) * -.22, 0, .38 * side];
+      out.push(rod(hip, knee, .022), rod(knee, foot, .018));
+    }));
+    return out;
+  };
+  const sc = g => { g.scale(s * 1.8, s * 1.8, s * 1.8); return g; };
+  return { body: sc(mergeGeometries(body.map(strip))), legA: sc(mergeGeometries(legs(0).map(strip))), legB: sc(mergeGeometries(legs(1).map(strip))) };
+}
+
+// A stalk with broad leaves; aphids sit on the leaves (spots).
+function makePlant(f) {
+  const g = new THREE.Group(), stemM = new THREE.MeshStandardMaterial({ color: 0x4f7a2a, roughness: .7 }), leafM = new THREE.MeshStandardMaterial({ color: 0x5f9a32, roughness: .6, side: THREE.DoubleSide });
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.12, .22, 7, 8), stemM); stem.position.y = 3.5; stem.castShadow = true; g.add(stem);
+  const spots = [];
+  for (let k = 0; k < 5; k++) {
+    const a = k * 2.4, h = 1.6 + k * 1.15, leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), leafM);
+    leaf.scale.set(1.7 - k * .18, .25, .7); leaf.position.set(Math.cos(a) * 1.1, h, Math.sin(a) * 1.1); leaf.rotation.y = -a; leaf.rotation.z = .25; leaf.castShadow = true; g.add(leaf);
+    for (let j = 0; j < 2; j++) spots.push(new THREE.Vector3(f.x + .5 + Math.cos(a) * (.8 + j * .8), f.y + h + .25, f.z + .5 + Math.sin(a) * (.8 + j * .8) + (j ? .2 : -.2)));
+  }
+  g.position.set(f.x + .5, f.y, f.z + .5); g.userData.spots = spots; return g;
+}
+
+export class AntRenderer {
+  constructor(scene) {
+    this.scene = scene;
+    this.mat = new THREE.MeshStandardMaterial({ roughness: .45, metalness: .05 });
+    this.legMat = new THREE.MeshStandardMaterial({ roughness: .6, color: 0xffffff });
+    this.sets = {};
+    for (const type of Object.keys(TYPES)) {
+      const p = antParts(type), n = type === 'queen' ? 4 : MAX;
+      const mk = (g, m) => { const im = new THREE.InstancedMesh(g, m, n); im.castShadow = true; im.frustumCulled = false; im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(im); return im; };
+      this.sets[type] = { body: mk(p.body, this.mat), legA: mk(p.legA, this.legMat), legB: mk(p.legB, this.legMat) };
+    }
+    const ring = new THREE.RingGeometry(.55, .7, 24); ring.rotateX(-Math.PI / 2);
+    this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ color: 0x7dff6a, transparent: true, opacity: .9, depthTest: false }), MAX); this.rings.renderOrder = 5; this.rings.frustumCulled = false; scene.add(this.rings);
+    const dot = new THREE.SphereGeometry(.16, 8, 6);
+    this.carry = new THREE.InstancedMesh(dot, new THREE.MeshStandardMaterial({ roughness: .8 }), MAX); this.carry.frustumCulled = false; this.carry.castShadow = true; scene.add(this.carry);
+    this.food = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.32, 0), new THREE.MeshStandardMaterial({ color: 0xe8c56a, roughness: .7, flatShading: true }), 600); this.food.frustumCulled = false; this.food.castShadow = true; scene.add(this.food);
+    this.jobs = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 1.02, 1.02), new THREE.MeshBasicMaterial({ color: 0xffa640, transparent: true, opacity: .35, depthWrite: false }), 3000); this.jobs.frustumCulled = false; this.jobs.renderOrder = 4; scene.add(this.jobs);
+    this.shots = new THREE.InstancedMesh(new THREE.SphereGeometry(.14, 8, 6), new THREE.MeshBasicMaterial({ color: 0xb6ff3a }), 200); this.shots.frustumCulled = false; scene.add(this.shots);
+    const dz = new THREE.RingGeometry(1.6, 2.1, 32); dz.rotateX(-Math.PI / 2);
+    this.dropRing = new THREE.Mesh(dz, new THREE.MeshBasicMaterial({ color: 0xd9a35a, transparent: true, opacity: .8, depthTest: false })); this.dropRing.renderOrder = 6; scene.add(this.dropRing);
+    const ag = new THREE.SphereGeometry(.17, 10, 8); ag.scale(1.3, .9, 1);
+    this.aphids = new THREE.InstancedMesh(ag, new THREE.MeshStandardMaterial({ color: 0x9fe04a, roughness: .35, emissive: 0x1a3300 }), 64); this.aphids.frustumCulled = false; scene.add(this.aphids);
+    this.plants = [];
+    this.teamCols = TEAM_COLORS.map(c => new THREE.Color(c));
+  }
+  setXray(on) {
+    for (const s of Object.values(this.sets)) for (const m of Object.values(s)) m.renderOrder = on ? 3 : 0;
+    this.mat.depthTest = this.legMat.depthTest = !on; this.carry.material.depthTest = !on;
+  }
+  update(game, sel, hidden, t) {
+    const counts = {}, ri = { n: 0 }, ci = { n: 0 };
+    for (const type in this.sets) counts[type] = 0;
+    for (const u of game.units) {
+      if (hidden(u)) continue;
+      const set = this.sets[u.type], i = counts[u.type]++;
+      X.copy(u.fwd); Y.copy(u.up).normalize(); X.addScaledVector(Y, -X.dot(Y)); if (X.lengthSq() < 1e-4) X.set(1, 0, 0).addScaledVector(Y, -Y.x); X.normalize(); Z.crossVectors(X, Y);
+      tmpM.makeBasis(X, Y, Z).setPosition(u.pos);
+      if (u.type === 'queen') { tmpS.set(1, 1 + Math.sin(t * 2) * .03, 1); tmpM.scale(tmpS); }
+      set.body.setMatrixAt(i, tmpM);
+      const a = !u.moving || u.phase < .5;
+      set.legA.setMatrixAt(i, a ? tmpM : ZERO); set.legB.setMatrixAt(i, a ? ZERO : tmpM);
+      C.copy(this.teamCols[u.team]);
+      if (u.hitT && t - u.hitT < .12) C.setRGB(1, .9, .8);
+      set.body.setColorAt(i, C); C.multiplyScalar(.8); set.legA.setColorAt(i, C); set.legB.setColorAt(i, C);
+      if (sel.has(u.squad)) { tmpM.makeTranslation(u.pos.x, u.pos.y + .02, u.pos.z); this.rings.setMatrixAt(ri.n++, tmpM); }
+      if (u.carry) {
+        tmpP.copy(u.pos).addScaledVector(X, .55 * TYPES[u.type].s).addScaledVector(Y, .25);
+        tmpM.makeTranslation(tmpP.x, tmpP.y, tmpP.z); this.carry.setMatrixAt(ci.n, tmpM);
+        this.carry.setColorAt(ci.n++, C.set(u.carry === 'food' ? 0xf0cf72 : u.carry === 'dew' ? 0xc8f07a : 0x7a5634));
+      }
+    }
+    for (const type in this.sets) { const s = this.sets[type]; for (const m of [s.body, s.legA, s.legB]) { m.count = counts[type]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+    this.rings.count = ri.n; this.rings.instanceMatrix.needsUpdate = true;
+    this.carry.count = ci.n; this.carry.instanceMatrix.needsUpdate = true; if (this.carry.instanceColor) this.carry.instanceColor.needsUpdate = true;
+    // food crumbs
+    let fi = 0;
+    let ai = 0;
+    for (const f of game.world.food) {
+      if (f.aphid) {
+        if (!f.plant) { f.plant = makePlant(f); this.scene.add(f.plant); this.plants.push(f.plant); }
+        f.plant.visible = !hidden({ cell: [f.x, f.y, f.z] });
+        for (let k = 0; k < f.amount && f.plant.visible; k++) { const p = f.plant.userData.spots[k % f.plant.userData.spots.length]; tmpM.makeTranslation(p.x, p.y, p.z); this.aphids.setMatrixAt(ai++, tmpM); }
+        continue;
+      }
+      if (f.amount <= 0 || hidden({ cell: [f.x, f.y, f.z] })) continue;
+      const n = Math.min(9, Math.ceil(f.amount / 4));
+      for (let k = 0; k < n && fi < 600; k++) {
+        const a = k * 2.4, r = k ? .35 + .18 * Math.sqrt(k) : 0;
+        tmpM.makeRotationY(a * 3).setPosition(f.x + .5 + Math.cos(a) * r, f.y + .2 + (k === 0 ? .15 : 0), f.z + .5 + Math.sin(a) * r);
+        this.food.setMatrixAt(fi++, tmpM);
+      }
+    }
+    this.aphids.count = ai; this.aphids.instanceMatrix.needsUpdate = true;
+    this.food.count = fi; this.food.instanceMatrix.needsUpdate = true;
+    // dig jobs (yours only)
+    let ji = 0;
+    for (const j of game.colonies[0].jobs.values()) {
+      if (ji >= 3000) break; if (hidden({ cell: [j.x, j.y, j.z] })) continue;
+      tmpM.makeTranslation(j.x + .5, j.y + .5, j.z + .5); this.jobs.setMatrixAt(ji++, tmpM);
+    }
+    this.jobs.count = ji; this.jobs.instanceMatrix.needsUpdate = true;
+    let si = 0;
+    for (const s of game.shots) { tmpM.makeTranslation(s.p.x, s.p.y, s.p.z); this.shots.setMatrixAt(si++, tmpM); if (si >= 200) break; }
+    this.shots.count = si; this.shots.instanceMatrix.needsUpdate = true;
+    const dz = game.colonies[0].drop, w = game.world;
+    this.dropRing.position.set(dz.x + .5, w.top(dz.x, dz.z) + 1.05, dz.z + .5);
+    this.dropRing.visible = !hidden({ cell: [dz.x, 0, dz.z] });
+  }
+}

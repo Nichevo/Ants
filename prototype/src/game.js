@@ -1,0 +1,216 @@
+// Game rules: colonies, units, workers, squads, combat, hatching.
+import * as THREE from 'three';
+import { World, W, D, H, diggable } from './world.js';
+import { findPath, nearestWalkable, spreadCells } from './path.js';
+
+export const TYPES = {
+  worker: { hp: 10, spd: 3.4, dmg: 0, range: 0, cd: 1, cost: 10, time: 4, squad: 1, s: .8, head: 1, gaster: .9, label: 'Worker' },
+  soldier: { hp: 40, spd: 2.8, dmg: 6, range: 1.6, cd: .9, cost: 60, time: 12, squad: 6, s: 1, head: 1.55, gaster: 1.05, label: 'Soldier squad' },
+  gunner: { hp: 22, spd: 2.5, dmg: 5, range: 6, cd: 1.4, cost: 75, time: 14, squad: 6, s: .95, head: .95, gaster: 1.55, label: 'Acid gunner squad' },
+  queen: { hp: 260, spd: 0, dmg: 0, range: 0, cd: 1, s: 1.5, head: 1.2, gaster: 2.5, label: 'Queen' },
+};
+export const TEAM_COLORS = [0x2b231e, 0xb3301c];
+
+let NEXT = 1;
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+export class Game {
+  constructor(seed = 7) {
+    this.world = new World(seed);
+    this.units = []; this.squads = []; this.shots = []; this.time = 0; this.log = [];
+    this.over = null; this.wAcc = 0;
+    const w = this.world;
+    this.colonies = [0, 1].map(team => {
+      const nest = team === 0 ? w.makeNest(14, 32, 1) : w.makeNest(81, 32, -1);
+      return { team, nest, food: 120, jobs: new Map(), drop: { x: team === 0 ? nest.entrance[0] - 3 : nest.entrance[0] + 3, z: nest.entrance[2] - 4 }, digShare: .5, queue: [], carriedSoil: 0, dug: 0, queen: null, attacking: false, nextArmy: 0 };
+    });
+    for (let x = 0; x < W; x += 16) for (let y = 0; y < H; y += 16) for (let z = 0; z < D; z += 16) w.dirty.add((x / 16) + ',' + (y / 16) + ',' + (z / 16));
+    for (const c of this.colonies) {
+      c.queen = this.spawn(c.team, 'queen', c.nest.royal);
+      for (let i = 0; i < 8; i++) this.spawn(c.team, 'worker', c.nest.royal);
+      this.spawnSquad(c.team, 'soldier');
+    }
+  }
+  say(msg) { this.log.unshift({ msg, t: this.time }); if (this.log.length > 5) this.log.pop(); }
+
+  spawn(team, type, near) {
+    const w = this.world, T = TYPES[type];
+    const c = nearestWalkable(w, near[0], near[1], near[2], 5) || near;
+    const u = { id: NEXT++, team, type, hp: T.hp, max: T.hp, cell: c.slice(), pos: new THREE.Vector3(c[0] + .5, c[1] + .05, c[2] + .5), up: new THREE.Vector3(0, 1, 0), fwd: new THREE.Vector3(team ? -1 : 1, 0, 0), path: null, pi: 0, task: null, carry: null, squad: null, order: null, cd: 0, think: Math.random() * .5, work: 0, phase: Math.random(), moving: false, repath: 0 };
+    this.units.push(u); return u;
+  }
+  spawnSquad(team, type) {
+    const c = this.colonies[team], T = TYPES[type];
+    const sq = { id: NEXT++, team, type, units: [] };
+    for (let i = 0; i < T.squad; i++) { const u = this.spawn(team, type, c.nest.royal); u.squad = sq; sq.units.push(u); }
+    this.squads.push(sq);
+    const e = c.nest.entrance, rally = nearestWalkable(this.world, e[0] + (team ? -5 : 5), e[1] + 1, e[2] + (this.squads.filter(s => s.team === team).length % 3 - 1) * 5, 5);
+    if (rally) this.orderSquad(sq, { kind: 'move', cell: rally });
+    return sq;
+  }
+  hatch(team, type) {
+    const c = this.colonies[team], T = TYPES[type];
+    if (c.food < T.cost || c.queue.length >= 5) return false;
+    c.food -= T.cost; c.queue.push({ type, t: 0, total: T.time }); return true;
+  }
+
+  // ---- player commands ----
+  orderSquad(sq, order) {
+    if (order.kind === 'move' || order.kind === 'amove') {
+      const cells = spreadCells(this.world, order.cell, sq.units.length);
+      sq.units.forEach((u, i) => { u.order = { kind: order.kind, cell: cells[i] || order.cell }; this.go(u, u.order.cell, 0); });
+    } else sq.units.forEach(u => { u.order = order; u.path = null; u.repath = 0; });
+  }
+  addJob(team, x, y, z) {
+    const w = this.world; if (!w.inb(x, y, z) || !diggable(w.vox[w.idx(x, y, z)])) return;
+    const c = this.colonies[team], i = w.idx(x, y, z); if (!c.jobs.has(i)) c.jobs.set(i, { x, y, z, claim: null, fail: 0 });
+  }
+  removeJob(team, x, y, z) { this.colonies[team].jobs.delete(this.world.idx(x, y, z)); }
+
+  go(u, target, near) {
+    const p = findPath(this.world, u.cell, target, 30000, near);
+    u.path = p; u.pi = 1; return !!p;
+  }
+
+  update(dt) {
+    if (this.over) return;
+    this.time += dt;
+    const w = this.world;
+    // fresh crumbs fall into the antarium now and then, so food never fully runs out
+    this.feedT = (this.feedT || 0) + dt;
+    this.aphT = (this.aphT || 0) + dt;
+    if (this.aphT > 2.5) { this.aphT = 0; for (const f of w.food) if (f.aphid && f.amount < f.max) f.amount++; }
+    if (this.feedT > 15) { this.feedT = 0; const f = w.food[Math.floor(Math.random() * w.food.length)]; if (f && !f.aphid) f.amount = Math.min(40, f.amount + 8); }
+    this.wAcc += dt; while (this.wAcc > .1) { w.stepWater(); this.wAcc -= .1; }
+    for (const c of this.colonies) {
+      const q = c.queue[0];
+      if (q) { q.t += dt; if (q.t >= q.total) { c.queue.shift(); if (TYPES[q.type].squad > 1) { this.spawnSquad(c.team, q.type); if (c.team === 0) this.say(TYPES[q.type].label + ' hatched'); } else this.spawn(c.team, q.type, c.nest.royal); } }
+      for (const [i, j] of c.jobs) if (!diggable(w.vox[i])) c.jobs.delete(i);
+    }
+    for (const u of this.units) this.tickUnit(u, dt);
+    // projectiles
+    for (const s of this.shots) { const tp = s.target.pos, d = tp.clone().sub(s.p), l = d.length(); if (l < .4 || s.target.hp <= 0) { if (s.target.hp > 0) this.hurt(s.target, s.dmg, s.src); s.done = true; } else s.p.addScaledVector(d, Math.min(1, 14 * dt / l)); }
+    this.shots = this.shots.filter(s => !s.done);
+    // deaths
+    const dead = this.units.filter(u => u.hp <= 0);
+    if (dead.length) {
+      for (const u of dead) {
+        if (u.task && u.task.job) u.task.job.claim = null;
+        if (u.type !== 'worker') this.addFood(u.cell, u.type === 'queen' ? 20 : 2);
+        if (u.squad) u.squad.units = u.squad.units.filter(x => x !== u);
+      }
+      this.units = this.units.filter(u => u.hp > 0);
+      this.squads = this.squads.filter(s => s.units.length);
+    }
+    for (const c of this.colonies) if (c.queen.hp <= 0 && !this.over) this.over = c.team === 0 ? 'lose' : 'win';
+  }
+  addFood(cell, amount) {
+    const w = this.world, near = w.food.find(f => Math.hypot(f.x - cell[0], f.y - cell[1], f.z - cell[2]) < 2.5);
+    if (near) near.amount += amount; else w.food.push({ x: cell[0], y: cell[1], z: cell[2], amount });
+  }
+  hurt(u, dmg, src) {
+    u.hp -= dmg; u.hitT = this.time;
+    if (u.type === 'queen' && u.team === 0 && (!this.lastQ || this.time - this.lastQ > 8)) { this.lastQ = this.time; this.say('Your queen is under attack!'); }
+    // the hit unit and its squad fight back
+    if (src && src.hp > 0 && u.type !== 'worker' && u.type !== 'queen' && (!u.order || u.order.kind !== 'move')) {
+      if (u.squad) u.squad.units.forEach(m => { if (!m.order || m.order.kind !== 'move') m.order = { kind: 'attack', target: src }; });
+    }
+  }
+
+  enemiesNear(u, r) {
+    let best = null, bd = r;
+    for (const o of this.units) { if (o.team === u.team || o.hp <= 0) continue; const d = u.pos.distanceTo(o.pos); if (d < bd) { bd = d; best = o; } }
+    return best;
+  }
+
+  tickUnit(u, dt) {
+    const T = TYPES[u.type], w = this.world, col = this.colonies[u.team];
+    u.cd -= dt; u.think -= dt; u.repath -= dt;
+    // drowning
+    if (w.wet(...u.cell) > 0.5) { u.hp -= 4 * dt; if (u.type !== 'queen') { const up = nearestWalkable(w, u.cell[0], u.cell[1] + 1, u.cell[2], 2); if (up) { u.cell = up; u.path = null; } } }
+    if (u.type === 'queen') return;
+    if (u.type === 'worker') this.workerThink(u, col, dt);
+    else this.armyThink(u, T, dt);
+    this.move(u, T, dt);
+  }
+
+  move(u, T, dt) {
+    const w = this.world;
+    u.moving = false;
+    if (!u.path || u.pi >= u.path.length) return;
+    const nx = u.path[u.pi];
+    if (!w.walkable(...nx)) { u.path = null; return; }
+    const n = w.surfaceNormal(nx[0], nx[1], nx[2], new THREE.Vector3());
+    const tgt = new THREE.Vector3(nx[0] + .5 - n.x * .45, nx[1] + .5 - n.y * .45, nx[2] + .5 - n.z * .45);
+    const d = tgt.clone().sub(u.pos), l = d.length(), spd = T.spd * (w.wet(...nx) > .1 ? .5 : 1);
+    if (l < .05 || l < spd * dt) { u.pos.copy(tgt); u.cell = nx.slice(); u.pi++; }
+    else { u.pos.addScaledVector(d, spd * dt / l); }
+    if (l > .01) u.fwd.lerp(d.normalize(), Math.min(1, dt * 10));
+    u.up.lerp(n, Math.min(1, dt * 8));
+    u.moving = true; u.phase = (u.phase + dt * spd * 1.6) % 1;
+  }
+
+  // ---- workers: automatic ----
+  workerThink(u, c, dt) {
+    const w = this.world;
+    const t = u.task;
+    if (t && t.kind === 'dig' && u.work > 0) {
+      u.work -= dt;
+      if (u.work <= 0) { const j = t.job; const m = w.dig(j.x, j.y, j.z); c.jobs.delete(w.idx(j.x, j.y, j.z)); if (m) { u.carry = 'soil'; c.carriedSoil++; c.dug++; } u.task = null; }
+      return;
+    }
+    if (t && (!u.path || u.pi >= u.path.length)) {
+      // arrived (or path ended)
+      const at = u.path ? true : false; u.path = null;
+      if (t.kind === 'dig') { const j = t.job; if (at && dist(u.cell, [j.x, j.y, j.z]) < 2.2 && diggable(w.vox[w.idx(j.x, j.y, j.z)])) { u.work = .55; return; } j.claim = null; if (!at) j.fail = this.time + 4; }
+      else if (t.kind === 'drop' && at && u.carry === 'soil') { if (w.drop(t.x, t.z)) { u.carry = null; c.carriedSoil--; const nw = nearestWalkable(w, u.cell[0], u.cell[1], u.cell[2], 2); if (nw) { u.cell = nw; u.pos.set(nw[0] + .5, nw[1] + .05, nw[2] + .5); } } }
+      else if (t.kind === 'forage' && at && !u.carry && t.pile.amount > 0) { t.pile.amount--; u.carry = t.pile.aphid ? 'dew' : 'food'; }
+      else if (t.kind === 'home' && at && (u.carry === 'food' || u.carry === 'dew')) { c.food += u.carry === 'dew' ? 4 : 5; u.carry = null; }
+      u.task = null; u.think = 0;
+    }
+    if (u.task || u.think > 0) return;
+    u.think = .4 + Math.random() * .3;
+    if (u.carry === 'soil') {
+      const x = c.drop.x + Math.round((Math.random() - .5) * 4), z = c.drop.z + Math.round((Math.random() - .5) * 4), y = w.top(x, z) + 1;
+      if (this.go(u, [x, y, z], 2.2)) u.task = { kind: 'drop', x, z };
+      return;
+    }
+    if (u.carry === 'food' || u.carry === 'dew') { const g = c.nest.granary; if (this.go(u, g, 2.5)) u.task = { kind: 'home' }; return; }
+    const digger = (u.id % 10) < c.digShare * 10;
+    if (digger && c.jobs.size) {
+      let best = null, bd = Infinity, n = 0;
+      for (const j of c.jobs.values()) {
+        if (n++ > 400) break;
+        if ((j.claim && j.claim.hp > 0 && j.claim.task && j.claim.task.job === j) || j.fail > this.time) continue;
+        if (!this.exposed(j)) continue;
+        const d = dist(u.cell, [j.x, j.y, j.z]); if (d < bd) { bd = d; best = j; }
+      }
+      if (best) { if (this.go(u, [best.x, best.y, best.z], 1.8)) { best.claim = u; u.task = { kind: 'dig', job: best }; } else best.fail = this.time + 4; return; }
+    }
+    // forage nearest food
+    let pile = null, pd = Infinity;
+    for (const f of w.food) { if (f.amount <= 0) continue; const d = dist(u.cell, [f.x, f.y, f.z]) + (f.claims || 0) * 3; if (d < pd) { pd = d; pile = f; } }
+    if (pile && this.go(u, [pile.x, pile.y, pile.z], 1.6)) u.task = { kind: 'forage', pile };
+  }
+  exposed(j) { const w = this.world; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) if (w.walkable(j.x + dx, j.y + dy, j.z + dz)) return true; return false; }
+
+  // ---- army: squads follow orders, then fight what is near ----
+  armyThink(u, T, dt) {
+    const o = u.order;
+    if (o && o.kind === 'attack' && o.target.hp <= 0) u.order = null;
+    let target = null;
+    if (u.order && u.order.kind === 'attack') target = u.order.target;
+    else if (!u.order || u.order.kind === 'amove') target = this.enemiesNear(u, u.order ? 9 : 6.5);
+    if (target) {
+      const d = u.pos.distanceTo(target.pos);
+      if (d <= T.range) {
+        u.path = null; u.fwd.lerp(target.pos.clone().sub(u.pos).normalize(), .3);
+        if (u.cd <= 0) { u.cd = T.cd; if (u.type === 'gunner') this.shots.push({ p: u.pos.clone().add(u.up.clone().multiplyScalar(.6)), target, dmg: T.dmg, src: u }); else this.hurt(target, T.dmg, u); }
+      } else if (u.repath <= 0) { u.repath = .8 + Math.random() * .4; this.go(u, target.cell, Math.max(1, T.range * .8)); }
+      return;
+    }
+    if (o && (o.kind === 'move' || o.kind === 'amove')) {
+      if (!u.path || u.pi >= u.path.length) { if (dist(u.cell, o.cell) < 2.5 || u.repath <= 0) { if (dist(u.cell, o.cell) < 2.5) u.order = null; else { u.repath = 2; this.go(u, o.cell, 1.5); } } }
+    }
+  }
+}

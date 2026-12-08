@@ -7,7 +7,7 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 | Folder | What it is |
 | --- | --- |
 | `docs/plan/` | The game design plan with live 3D mockups. Open `docs/plan/index.html` in a browser (it loads Three.js from a CDN). |
-| `prototype/` | The playable browser prototype (coming next). |
+| `prototype/` | The playable browser prototype v0. Serve the folder over HTTP (for example `python3 -m http.server` inside `prototype/`) and open `index.html`. It loads Three.js from a CDN. |
 
 ## Design in short
 
@@ -29,3 +29,30 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 1. **Browser prototype** (now): prove that digging, hauling soil, water and squad combat are fun. Plain JavaScript and Three.js, no build step.
 2. **Unity vertical slice:** one polished map, real art, thousands of ants.
 3. **Alpha, beta, early access.**
+
+## Prototype v0: what works
+
+- A voxel antarium (96 × 64 × 36 cells) with soil layers, rocks, a pond, crumbs and two aphid plants.
+- Your black colony against a red AI colony. Each starts with a queen, 8 workers and one soldier squad.
+- The queen hatches workers, soldier squads and acid gunner squads (6 per squad) for food.
+- Workers run themselves: they forage crumbs, milk aphids for honeydew and dig whatever you mark.
+- Every dug cell becomes a soil pellet that a worker carries to your spoil heap, which grows as a mound. You can move the heap.
+- Ants walk on floors, walls and ceilings and climb over ledges.
+- Water is conserved and flows: dig into the pond and it drains into your tunnels. Ants in deep water drown.
+- Squads: select, attack-move, move, attack a target. Units fight back automatically.
+- Slice view, X-ray view and fog of war for enemy units.
+- The enemy AI builds an economy, digs, defends its nest and raids your queen in growing waves. Its bonuses are stated in the help screen.
+
+### Controls
+
+| Input | Action |
+| --- | --- |
+| WASD / arrows, Q/E, wheel, middle-drag | Pan, turn, zoom, orbit |
+| Left click / drag box | Select squads (Shift adds, Ctrl+A all) |
+| Right click | Attack-move (Shift: move only; on an enemy: attack it) |
+| 1 / 2 / 3 | Hatch worker / soldier squad / acid gunner squad |
+| G | Dig tool: left paints dig marks, right erases |
+| Z | Place the spoil heap |
+| Tab, [ and ] | Slice view and move the cut |
+| X / F | X-ray / fog of war |
+| Space, H | Pause, help |
