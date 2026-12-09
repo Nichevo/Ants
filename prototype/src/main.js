@@ -21,14 +21,14 @@ scene.fog = new THREE.Fog(0x1d1a17, 160, 320);
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, .5, 800);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.mouseButtons = { LEFT: -1, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: -1 };
-controls.enableDamping = true; controls.maxPolarAngle = 1.45; controls.minDistance = 12; controls.maxDistance = 190;
+controls.enableDamping = true; controls.maxPolarAngle = 1.45; controls.minDistance = 12; controls.maxDistance = 260;
 controls.screenSpacePanning = false;
 
 scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x5a4330, 1.1));
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
-sun.position.set(W / 2 - 40, 110, D / 2 + 50); sun.target.position.set(W / 2, 10, D / 2);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 60, bottom: -60, near: 10, far: 260 });
+sun.position.set(W / 2 - 50, 140, D / 2 + 60); sun.target.position.set(W / 2, 10, D / 2);
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -W * .7, right: W * .7, top: D * .9, bottom: -D * .9, near: 10, far: 320 });
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = .04;
 scene.add(sun, sun.target);
 
@@ -52,7 +52,7 @@ let game, ai, ants, chunks = new Map(), waterMesh = null;
 const soilMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const waterMat = new THREE.MeshStandardMaterial({ color: 0x3f86b0, transparent: true, opacity: .62, roughness: .1, metalness: .1, depthWrite: false });
 let attackMode = false;
-let sel = new Set(), tool = 'select', paused = false, speed = 1, xray = false, sliceOn = false, sliceZ = 33;
+let sel = new Set(), tool = 'select', paused = false, speed = 1, xray = false, sliceOn = false, sliceZ = Math.round(D / 2);
 
 function newGame() {
   if (typeof badges !== 'undefined') { for (const d of badges.values()) d.remove(); badges.clear(); }
@@ -69,7 +69,7 @@ function newGame() {
   // build all chunks up front
   while (game.world.dirty.size) rebuildSome(999);
   const e = game.colonies[0].nest.entrance;
-  controls.target.set(e[0] + 10, 16, D / 2); camera.position.set(e[0] + 10, 46, D / 2 + 36); controls.update();
+  controls.target.set(e[0] + 8, 18, e[2]); camera.position.set(e[0] + 8, 44, e[2] + 30); controls.update();
 }
 
 function rebuildSome(max) {

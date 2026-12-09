@@ -1,7 +1,10 @@
 // Voxel antarium: soil grid, generation, meshing, digging, soil drops and water flow.
 import * as THREE from 'three';
 
-export const W = 96, D = 64, H = 36, CS = 16;
+export const W = 144, D = 96, H = 36, CS = 16;
+// the map was laid out on a 96 x 64 grid; these stretch that layout to the current size
+export const SX = W / 96, SZ = D / 64;
+const X_ = x => Math.round(x * SX), Z_ = z => Math.round(z * SZ);
 export const AIR = 0, TOP = 1, SAND = 2, CLAY = 3, ROCK = 4, DUMP = 5;
 const BASE = { 1: 0x7a5634, 2: 0xb08a52, 3: 0x9a5a3a, 4: 0x7a756d, 5: 0x8e6a45 };
 const GRASS = 0x6a7a34;
@@ -74,12 +77,13 @@ export class World {
 
   gen() {
     const r = this.r, ph = [...Array(8)].map(() => r() * 6.28);
-    this.surf = new Int16Array(W * D);
+    this.surf = new Int16Array(W * D); this.surfF = new Float32Array(W * D);
     for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) {
-      let h = 21 + 1.6 * Math.sin(x * .09 + ph[0]) * Math.cos(z * .11 + ph[1]) + Math.sin(x * .21 + z * .13 + ph[2]) + .5 * Math.sin(x * .37 + ph[3]) * Math.sin(z * .41 + ph[4]);
-      const d = Math.hypot((x - 48) / 9, (z - 34) / 6.5);
+      const u = x / SX, v = z / SZ;   // layout coordinates: hills scale with the map
+      let h = 21 + 2 * Math.sin(u * .09 + ph[0]) * Math.cos(v * .11 + ph[1]) + 1.3 * Math.sin(u * .21 + v * .13 + ph[2]) + .6 * Math.sin(x * .25 + ph[3]) * Math.sin(z * .27 + ph[4]);
+      const d = Math.hypot((u - 48) / 9, (v - 34) / 6.5);
       if (d < 1) h -= 6.5 * (1 - d * d);
-      h = Math.floor(h); this.surf[x + W * z] = h;
+      this.surfF[x + W * z] = h; h = Math.round(h); this.surf[x + W * z] = h;
       for (let y = 0; y < h; y++) {
         let m = y === 0 ? ROCK : y >= h - 3 ? TOP : y >= h - 8 ? SAND : CLAY;
         if (m === CLAY && Math.sin(x * .3 + y * .5) * Math.cos(z * .25 - y * .4) > .75) m = SAND;
@@ -91,22 +95,22 @@ export class World {
         if (this.inb(x, y, z) && ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2 <= 1) this.vox[this.idx(x, y, z)] = m;
     };
     // rock pockets underground and pebbles on the surface (high ground)
-    [[34, 10, 20], [62, 8, 44], [48, 12, 14], [30, 9, 50], [66, 11, 18]].forEach(([x, y, z]) => blob(x, y, z, 3 + r() * 2, 2 + r(), 3 + r() * 2, ROCK));
-    [[36, 22], [60, 48], [52, 14], [42, 52]].forEach(([x, z]) => { const h = this.surf[x + W * z]; blob(x, h + 1, z, 3, 2.6, 2.6, ROCK); });
+    [[34, 10, 20], [62, 8, 44], [48, 12, 14], [30, 9, 50], [66, 11, 18], [20, 8, 14], [76, 9, 50]].forEach(([x, y, z]) => blob(X_(x), y, Z_(z), (3 + r() * 2) * SX, 2 + r(), (3 + r() * 2) * SZ, ROCK));
+    [[36, 22], [60, 48], [52, 14], [42, 52], [24, 42], [72, 20]].forEach(([x, z]) => { x = X_(x); z = Z_(z); const h = this.surf[x + W * z]; blob(x, h + 1, z, 3.6, 3, 3.2, ROCK); });
     // pond, filled with water up to its rim
-    for (let x = 36; x < 61; x++) for (let z = 24; z < 45; z++) {
-      if (Math.hypot((x - 48) / 9, (z - 34) / 6.5) >= 1) continue;
+    for (let x = X_(36); x < X_(61); x++) for (let z = Z_(24); z < Z_(45); z++) {
+      if (Math.hypot((x / SX - 48) / 9, (z / SZ - 34) / 6.5) >= 1) continue;
       for (let y = this.surf[x + W * z]; y < 19; y++) { const i = this.idx(x, y, z); if (this.vox[i] === AIR) { this.water[i] = 1; this.wActive.add(i); } }
     }
     // a blurred copy of the ground height, used to paint smooth soil layers
     this.surfS = new Float32Array(W * D);
     for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) { let t = 0, n = 0; for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) { const X = x + dx, Z = z + dz; if (X >= 0 && Z >= 0 && X < W && Z < D) { t += this.surf[X + W * Z]; n++; } } this.surfS[x + W * z] = t / n; }
     // food piles (crumbs)
-    [[30, 12], [24, 50], [66, 52], [72, 12], [48, 6], [48, 58], [18, 30], [78, 34]].forEach(([x, z]) => {
-      const y = this.top(x, z) + 1; this.food.push({ x, y, z, amount: 30 });
+    [[30, 12], [24, 50], [66, 52], [72, 12], [48, 6], [48, 58], [18, 30], [78, 34], [12, 8], [84, 56], [36, 32], [60, 34]].forEach(([x, z]) => {
+      x = X_(x); z = Z_(z); const y = this.top(x, z) + 1; this.food.push({ x, y, z, amount: 30 });
     });
     // aphid plants: honeydew regrows, so these are a steady (contested) food source
-    [[34, 44], [62, 22]].forEach(([x, z]) => { const y = this.top(x, z) + 1; this.food.push({ x, y, z, amount: 6, aphid: true, max: 10, owner: null }); });
+    [[34, 44], [62, 22]].forEach(([x, z]) => { x = X_(x); z = Z_(z); const y = this.top(x, z) + 1; this.food.push({ x, y, z, amount: 6, aphid: true, max: 10, owner: null }); });
   }
   // Carve a sphere of air (used for the starting nests).
   carve(cx, cy, cz, rad, minY = -99) {
@@ -225,7 +229,7 @@ function hash(x, y, z) { let h = x * 374761393 + y * 668265263 + z * 2147483647;
 
 // Smooth meshing (surface nets): one vertex per cube of 8 neighbouring cell centres, placed at the
 // average of the crossings on its edges, then relaxed. The game still runs on cells underneath.
-function nets(sample, x0, x1, y0, y1, z0, z1, colorAt) {
+function nets(sample, x0, x1, y0, y1, z0, z1, colorAt, adjust = null) {
   // sample(x,y,z) -> 1 solid / 0 empty, for cell centres; cube (x,y,z) spans centres x..x+1 etc.
   const pos = [], nor = [], col = [], ind = [], vid = new Map();
   const PX = x1 - x0 + 3, PY = y1 - y0 + 3, PZ = z1 - z0 + 3;
@@ -244,8 +248,9 @@ function nets(sample, x0, x1, y0, y1, z0, z1, colorAt) {
       gx += g(x + 1, y + a, z + b) - g(x, y + a, z + b); gy += g(x + a, y + 1, z + b) - g(x + a, y, z + b); gz += g(x + a, y + b, z + 1) - g(x + a, y + b, z);
     }
     if (!n) { sx = sy = sz = .5; n = 1; }
-    const px = x + .5 + sx / n, py = y + .5 + sy / n, pz = z + .5 + sz / n;
+    const px = x + .5 + sx / n, pz = z + .5 + sz / n; let py = y + .5 + sy / n;
     let l = Math.hypot(gx, gy, gz); if (l < 1e-6) { gx = 0; gy = -1; gz = 0; l = 1; }
+    if (adjust) py = adjust(x, y, z, px, py, pz, -gy / l);
     v = pos.length / 3; pos.push(px, py, pz); nor.push(-gx / l, -gy / l, -gz / l);
     const c = colorAt(x, y, z, -gx / l, -gy / l, -gz / l); col.push(c.r, c.g, c.b);
     vid.set(key, v); return v;
@@ -256,6 +261,17 @@ function nets(sample, x0, x1, y0, y1, z0, z1, colorAt) {
     if (s0 !== g(x + 1, y, z)) quad(vert(x, y - 1, z - 1), vert(x, y, z - 1), vert(x, y, z), vert(x, y - 1, z), !s0);
     if (s0 !== g(x, y + 1, z)) quad(vert(x - 1, y, z - 1), vert(x - 1, y, z), vert(x, y, z), vert(x, y, z - 1), !s0);
     if (s0 !== g(x, y, z + 1)) quad(vert(x - 1, y - 1, z), vert(x, y - 1, z), vert(x, y, z), vert(x - 1, y, z), !s0);
+  }
+  if (adjust) {
+    // vertices moved: shade from the real faces (area-weighted), blended with the field gradient
+    const acc = new Float32Array(nor.length);
+    for (let t = 0; t < ind.length; t += 3) {
+      const a = ind[t] * 3, b = ind[t + 1] * 3, c = ind[t + 2] * 3;
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      for (const k of [a, b, c]) { acc[k] += nx; acc[k + 1] += ny; acc[k + 2] += nz; }
+    }
+    for (let k = 0; k < nor.length; k += 3) { const l = Math.hypot(acc[k], acc[k + 1], acc[k + 2]); if (l > 1e-6 && (acc[k] * nor[k] + acc[k + 1] * nor[k + 1] + acc[k + 2] * nor[k + 2]) > 0) { nor[k] = acc[k] / l; nor[k + 1] = acc[k + 1] / l; nor[k + 2] = acc[k + 2] / l; } }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -298,11 +314,21 @@ export function buildChunk(world, cx, cy, cz) {
     else if (deep && !cut) { c.lerp(TUNNEL, .3); sh *= 1.05; }  // tunnel walls get a warm tint
     return c.multiplyScalar(sh);
   };
-  const { geo, pos, nor, col, ind } = nets(sample, x0, x1, y0, y1, z0, z1, colorAt);
+  // undisturbed ground follows the smooth generated height instead of whole-cell steps (no terraces)
+  const adjust = (x, y, z, px, py, pz, ny) => {
+    if (ny < .5) return py;
+    const fx = Math.max(0, Math.min(W - 1.001, px - .5)), fz = Math.max(0, Math.min(D - 1.001, pz - .5)), ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz;
+    for (const [a, b] of [[ix, iz], [ix + 1, iz], [ix, iz + 1], [ix + 1, iz + 1]]) { const X = Math.min(W - 1, a), Z = Math.min(D - 1, b); if (world.top(X, Z) + 1 !== world.surf[X + W * Z]) return py; }
+    const F = world.surfF, i = ix + W * iz, i2 = Math.min(ix + 1, W - 1) + W * iz, i3 = ix + W * Math.min(iz + 1, D - 1), i4 = Math.min(ix + 1, W - 1) + W * Math.min(iz + 1, D - 1);
+    const h = (F[i] * (1 - tx) + F[i2] * tx) * (1 - tz) + (F[i3] * (1 - tx) + F[i4] * tx) * tz;
+    if (Math.abs(h - py) > 1) return py;
+    return Math.max(y + .5, Math.min(y + 1.5, h));
+  };
+  const { geo, pos, nor, col, ind } = nets(sample, x0, x1, y0, y1, z0, z1, colorAt, adjust);
   // grass tufts on flat surface soil (owned cells only)
   const tuft = (x, y, z) => {
     for (let k = 0; k < 3; k++) {
-      const hx = x + .2 + hash(x + k, z, 7) * .6, hz = z + .2 + hash(z, x + k, 9) * .6, ht = .45 + hash(x, z, k) * .6, r = .09;
+      const hx = x + .2 + hash(x + k, z, 7) * .6, hz = z + .2 + hash(z, x + k, 9) * .6, ht = .3 + hash(x, z, k) * .4, r = .065;
       const tx = hx + (hash(k, x, z) - .5) * .4, tz = hz + (hash(z, k, x) - .5) * .4;
       const b3 = [[hx - r, y, hz - r], [hx + r, y, hz - r], [hx, y, hz + r]], tip = [tx, y + ht, tz], c1 = .75 + hash(x, k, z) * .35;
       for (let e = 0; e < 3; e++) {
@@ -318,7 +344,7 @@ export function buildChunk(world, cx, cy, cz) {
     if (!world.shown(x, y, z) || world.vox[world.idx(x, y, z)] !== TOP || y < world.surf[x + W * z] - 1) continue;
     if (hash(z, x, y) >= .45 || world.wet(x, y + 1, z) >= .05) continue;
     let flat = true; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < W && z + dz < D && world.top(x + dx, z + dz) !== y) flat = false;
-    if (flat) tuft(x, y + 1, z);
+    if (flat) tuft(x, world.top(x, z) + 1 === world.surf[x + W * z] ? Math.max(y + .5, Math.min(y + 1.5, world.surfF[x + W * z])) : y + 1, z);
   }
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
