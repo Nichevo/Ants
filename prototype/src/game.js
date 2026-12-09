@@ -1,22 +1,22 @@
 // Game rules: colonies, units, workers, squads, combat, hatching.
 import * as THREE from 'three';
-import { World, W, D, H, diggable } from './world.js';
+import { World, W, D, H, SX, SZ, diggable } from './world.js';
 import { findPath, nearestWalkable, spreadCells } from './path.js';
 
 export const TYPES = {
-  worker: { hp: 16, spd: 3.4, dmg: 0, range: 0, cd: 1, cost: 10, time: 4, squad: 1, s: .8, head: 1, gaster: .9, label: 'Worker' },
-  soldier: { hp: 80, spd: 2.8, dmg: 6, range: 1.6, cd: .9, cost: 60, time: 12, squad: 6, s: 1, head: 1.55, gaster: 1.05, label: 'Soldier squad' },
-  gunner: { hp: 44, spd: 2.5, dmg: 5, range: 6, cd: 1.4, cost: 75, time: 14, squad: 6, s: .95, head: .95, gaster: 1.55, label: 'Acid gunner squad' },
-  shield: { hp: 260, spd: 1.9, dmg: 3, range: 1.5, cd: 1, cost: 70, time: 14, squad: 3, s: 1.12, head: 1.9, gaster: 1, label: 'Shieldhead squad' },
-  scout: { hp: 26, spd: 5.2, dmg: 2, range: 1.4, cd: .8, cost: 30, time: 6, squad: 2, s: .72, head: .9, gaster: .75, label: 'Scout pair', sight: 20 },
-  guard: { hp: 44, spd: 3.5, dmg: 3.5, range: 1.4, cd: .7, cost: 35, time: 8, squad: 6, s: .85, head: 1.15, gaster: .9, label: 'Guard squad' },
-  leaper: { hp: 64, spd: 3.3, dmg: 6, range: 1.5, cd: 1, cost: 65, time: 13, squad: 3, s: .95, head: 1.2, gaster: .85, label: 'Leaper squad', leap: 9 },
-  sapper: { hp: 90, spd: 2.4, dmg: 4, range: 1.5, cd: 1, cost: 60, time: 12, squad: 3, s: 1, head: 1.3, gaster: 1.1, label: 'Sapper squad' },
-  bridger: { hp: 46, spd: 3.6, dmg: 2.5, range: 1.4, cd: .9, cost: 40, time: 9, squad: 6, s: .9, head: .9, gaster: .9, label: 'Bridger squad', legs: 1.5 },
-  honeypot: { hp: 110, spd: 2.2, dmg: 0, range: 0, cd: 1, cost: 70, time: 14, squad: 2, s: 1, head: .9, gaster: 2.1, label: 'Honeypot pair' },
+  worker: { hp: 16, spd: 4.08, dmg: 0, range: 0, cd: 1, cost: 10, time: 4, squad: 1, s: .8, head: 1, gaster: .9, label: 'Worker' },
+  soldier: { hp: 80, spd: 3.36, dmg: 6, range: 1.6, cd: .9, cost: 60, time: 12, squad: 6, s: 1, head: 1.55, gaster: 1.05, label: 'Soldier squad' },
+  gunner: { hp: 44, spd: 3.0, dmg: 5, range: 6, cd: 1.4, cost: 75, time: 14, squad: 6, s: .95, head: .95, gaster: 1.55, label: 'Acid gunner squad' },
+  shield: { hp: 260, spd: 2.28, dmg: 3, range: 1.5, cd: 1, cost: 70, time: 14, squad: 3, s: 1.12, head: 1.9, gaster: 1, label: 'Shieldhead squad' },
+  scout: { hp: 26, spd: 6.24, dmg: 2, range: 1.4, cd: .8, cost: 30, time: 6, squad: 2, s: .72, head: .9, gaster: .75, label: 'Scout pair', sight: 20 },
+  guard: { hp: 44, spd: 4.2, dmg: 3.5, range: 1.4, cd: .7, cost: 35, time: 8, squad: 6, s: .85, head: 1.15, gaster: .9, label: 'Guard squad' },
+  leaper: { hp: 64, spd: 3.96, dmg: 6, range: 1.5, cd: 1, cost: 65, time: 13, squad: 3, s: .95, head: 1.2, gaster: .85, label: 'Leaper squad', leap: 9 },
+  sapper: { hp: 90, spd: 2.88, dmg: 4, range: 1.5, cd: 1, cost: 60, time: 12, squad: 3, s: 1, head: 1.3, gaster: 1.1, label: 'Sapper squad' },
+  bridger: { hp: 46, spd: 4.32, dmg: 2.5, range: 1.4, cd: .9, cost: 40, time: 9, squad: 6, s: .9, head: .9, gaster: .9, label: 'Bridger squad', legs: 1.5 },
+  honeypot: { hp: 110, spd: 2.64, dmg: 0, range: 0, cd: 1, cost: 70, time: 14, squad: 2, s: 1, head: .9, gaster: 2.1, label: 'Honeypot pair' },
   tower: { hp: 200, spd: 0, dmg: 6, range: 8, cd: 1.5, cost: 50, s: 1, label: 'Spitter tower', sight: 10, food: 0 },
-  beetle: { hp: 300, spd: 1.5, dmg: 9, range: 2.2, cd: 1.3, s: 2.3, label: 'Beetle', food: 40, color: 0x2e6a52 },
-  spider: { hp: 170, spd: 3.4, dmg: 11, range: 2.2, cd: 1.1, s: 2, label: 'Wolf spider', food: 25, color: 0x6e5a44 },
+  beetle: { hp: 300, spd: 1.8, dmg: 9, range: 2.2, cd: 1.3, s: 2.3, label: 'Beetle', food: 40, color: 0x2e6a52 },
+  spider: { hp: 170, spd: 4.08, dmg: 11, range: 2.2, cd: 1.1, s: 2, label: 'Wolf spider', food: 25, color: 0x6e5a44 },
   queen: { hp: 420, spd: 0, dmg: 0, range: 0, cd: 1, s: 1.5, head: 1.2, gaster: 2.5, label: 'Queen' },
 };
 export const TEAM_COLORS = [0x2b231e, 0xb3301c, 0x777777];
@@ -57,9 +57,9 @@ const FRONT = ['shield', 'soldier', 'guard', 'leaper', 'sapper'];
 function formOffsets(form, n) {
   const out = [];
   for (let k = 0; k < n; k++) {
-    if (form === 'wedge') { const row = Math.ceil(k / 2), side = k % 2 ? 1 : -1; out.push([k ? side * row * 1.3 : 0, 1.2 - row * 1.3]); }
-    else if (form === 'ring') { const a = 2 * Math.PI * k / n, r = Math.max(1.4, n * .34); out.push([Math.cos(a) * r, Math.sin(a) * r]); }
-    else out.push([(k - (n - 1) / 2) * 1.6, 0]);
+    if (form === 'wedge') { const row = Math.ceil(k / 2), side = k % 2 ? 1 : -1; out.push([k ? side * row * 1.1 : 0, 1 - row * 1.1]); }
+    else if (form === 'ring') { const a = 2 * Math.PI * k / n, r = Math.max(1.2, n * .28); out.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    else out.push([(k - (n - 1) / 2) * 1.25, 0]);
   }
   return out;
 }
@@ -75,7 +75,7 @@ export class Game {
     this.over = null; this.wAcc = 0;
     const w = this.world;
     this.colonies = [0, 1].map(team => {
-      const nest = team === 0 ? w.makeNest(14, 32, 1) : w.makeNest(81, 32, -1);
+      const nest = team === 0 ? w.makeNest(Math.round(14 * SX), Math.round(32 * SZ), 1) : w.makeNest(Math.round(81 * SX), Math.round(32 * SZ), -1);
       return { team, nest, food: 120, jobs: new Map(), drop: { x: team === 0 ? nest.entrance[0] - 3 : nest.entrance[0] + 3, z: nest.entrance[2] - 4 }, digShare: .5, queue: [], carriedSoil: 0, dug: 0, queen: null, attacking: false, nextArmy: 0 };
     });
     for (const c of this.colonies) { const g = c.nest.granary; c.rooms = [{ type: 'granary', cells: [], center: [g[0], g[1] + 1, g[2]], done: true, start: true }]; }
@@ -90,7 +90,7 @@ export class Game {
   }
   // wild insects arrive at the middle of the tank, away from both nests
   spawnWild(type) {
-    const w = this.world, x = 40 + Math.floor(Math.random() * 16), z = Math.random() < .5 ? 8 + Math.floor(Math.random() * 8) : 48 + Math.floor(Math.random() * 8);
+    const w = this.world, x = Math.round((40 + Math.random() * 16) * SX), z = Math.round((Math.random() < .5 ? 8 + Math.random() * 8 : 48 + Math.random() * 8) * SZ);
     const c = nearestWalkable(w, x, w.top(x, z) + 1, z, 4); if (!c) return null;
     const u = this.spawn(WILD, type, c); u.home = c.slice(); return u;
   }
@@ -167,7 +167,7 @@ export class Game {
       }
       sq.anchor = order.cell.slice();
       sq.units.forEach((u, i) => { u.order = { kind: order.kind, cell: cells[i] || order.cell }; u.slot = u.order.cell; u.tries = 0; if (!this.go(u, u.order.cell, 0)) this.go(u, u.order.cell, 1.5); });
-    } else sq.units.forEach(u => { u.order = order; u.path = null; u.repath = 0; });
+    } else sq.units.forEach(u => { if (order.target && u.noreach && u.noreach.t === order.target && u.noreach.until > this.time) return; u.order = order; u.path = null; u.repath = 0; });
   }
   // the cells a squad's ants stand on at spot c, facing dir; ants are matched to slots left to right so they don't cross
   formationCells(sq, c, dir) {
@@ -197,7 +197,7 @@ export class Game {
     const m = all.reduce((a, u) => [a[0] + u.cell[0] / all.length, a[1] + u.cell[2] / all.length], [0, 0]);
     let f = [c[0] - m[0], c[2] - m[1]]; const l = Math.hypot(...f); f = l > .5 ? [f[0] / l, f[1] / l] : [1, 0]; const r = [-f[1], f[0]];
     const front = squads.filter(s => FRONT.includes(s.type)), back = squads.filter(s => !FRONT.includes(s.type));
-    const width = s => s.form === 'line' ? s.units.length * 1.6 + 1 : 4.5;
+    const width = s => s.form === 'line' ? s.units.length * 1.25 + 1 : 3.8;
     const place = (row, fw) => {
       const total = row.reduce((a, s) => a + width(s), 0); let x = -total / 2;
       for (const s of row) {
@@ -215,7 +215,10 @@ export class Game {
   removeJob(team, x, y, z) { this.colonies[team].jobs.delete(this.world.idx(x, y, z)); }
 
   go(u, target, near) {
-    const p = findPath(this.world, u.cell, target, 30000, near, u.type === 'bridger');
+    // search effort grows with distance, so an unreachable target fails fast instead of flooding the map
+    const far = Math.hypot(u.cell[0] - target[0], u.cell[1] - target[1], u.cell[2] - target[2]);
+    // long trips search greedily (straight toward the goal first): far quicker, paths only slightly less direct
+    const p = findPath(this.world, u.cell, target, Math.min(60000, 4000 + far * 500), near, u.type === 'bridger', far > 25 ? 3 : 1.4);
     u.path = p; u.pi = 1; return !!p;
   }
 
@@ -310,7 +313,8 @@ export class Game {
 
   enemiesNear(u, r) {
     let best = null, bd = r;
-    for (const o of this.units) { if (o.team === u.team || o.hp <= 0) continue; const d = u.pos.distanceTo(o.pos); if (d < bd) { bd = d; best = o; } }
+    const nr = u.noreach && u.noreach.until > this.time ? u.noreach.t : null;
+    for (const o of this.units) { if (o.team === u.team || o.hp <= 0 || o === nr) continue; const d = u.pos.distanceTo(o.pos); if (d < bd) { bd = d; best = o; } }
     return best;
   }
 
@@ -392,7 +396,7 @@ export class Game {
         if (!this.exposed(j)) continue;
         const d = dist(u.cell, [j.x, j.y, j.z]); if (d < bd) { bd = d; best = j; }
       }
-      if (best) { if (this.go(u, [best.x, best.y, best.z], 1.8)) { best.claim = u; u.task = { kind: 'dig', job: best }; } else best.fail = this.time + 4; return; }
+      if (best) { if (this.go(u, [best.x, best.y, best.z], 1.8)) { best.claim = u; u.task = { kind: 'dig', job: best }; } else { best.fail = this.time + 4; u.think = 1.5; } return; }
     }
     // forage nearest food
     let pile = null, pd = Infinity;
@@ -412,7 +416,7 @@ export class Game {
     if (tgt) {
       const d = u.pos.distanceTo(tgt.pos);
       if (d <= T.range) { u.path = null; u.fwd.lerp(tgt.pos.clone().sub(u.pos).normalize(), .3); if (u.cd <= 0) { u.cd = T.cd; this.hurt(tgt, T.dmg, u); } }
-      else if (u.repath <= 0) { u.repath = 1; this.go(u, tgt.cell, T.range * .7); }
+      else if (u.repath <= 0) { u.repath = 1; if (!this.go(u, tgt.cell, T.range * .7)) { u.repath = 5; u.aggro = null; } }
       return;
     }
     u.aggro = null;
@@ -457,7 +461,8 @@ export class Game {
   pickTarget(u, r) {
     if (u.type !== 'leaper') return this.enemiesNear(u, r);
     let best = null, bs = Infinity;
-    for (const o of this.units) { if (o.team === u.team || o.hp <= 0) continue; const d = u.pos.distanceTo(o.pos); if (d > r + 3) continue; const sc = d - (o.type === 'gunner' || o.type === 'honeypot' ? 6 : o.type === 'queen' ? 4 : 0); if (sc < bs) { bs = sc; best = o; } }
+    const nr = u.noreach && u.noreach.until > this.time ? u.noreach.t : null;
+    for (const o of this.units) { if (o.team === u.team || o.hp <= 0 || o === nr) continue; const d = u.pos.distanceTo(o.pos); if (d > r + 3) continue; const sc = d - (o.type === 'gunner' || o.type === 'honeypot' ? 6 : o.type === 'queen' ? 4 : 0); if (sc < bs) { bs = sc; best = o; } }
     return best;
   }
   // ---- sappers: with no orders they dig your marked cells five times faster than workers, packing the soil into the walls ----
@@ -496,7 +501,7 @@ export class Game {
       if (d <= T.range) {
         u.path = null; u.fwd.lerp(target.pos.clone().sub(u.pos).normalize(), .3);
         if (u.cd <= 0) { u.cd = T.cd; if (u.type === 'gunner') this.shots.push({ p: u.pos.clone().add(u.up.clone().multiplyScalar(.6)), target, dmg: T.dmg, src: u }); else this.hurt(target, T.dmg, u); }
-      } else if (u.repath <= 0) { u.repath = .8 + Math.random() * .4; this.go(u, target.cell, Math.max(1, T.range * .8)); }
+      } else if (u.repath <= 0) { u.repath = .8 + Math.random() * .4; if (!this.go(u, target.cell, Math.max(1, T.range * .8))) { u.repath = 4; u.noreach = { t: target, until: this.time + 8 }; if (u.order && u.order.kind === 'attack') u.order = u.order.resume || null; } }
       return;
     }
     if (o && u.task) { if (u.task.job) u.task.job.claim = null; u.task = null; u.work = 0; }

@@ -2,6 +2,7 @@
 // with one openly stated bonus (food per second, by difficulty). It knows where your nest is (it "smells" it).
 import { TYPES } from './game.js';
 import { nearestWalkable } from './path.js';
+import { W } from './world.js';
 
 export class EnemyAI {
   constructor(game, team = 1, opts = {}) {
@@ -64,7 +65,7 @@ export class EnemyAI {
     }
     // later: a second barracks and a nursery beside the first one
     if (this.dugChamber && !this.dug2 && this.t > 150 && this.extraRooms !== false) {
-      this.dug2 = true; const r = c.nest.royal, sx = r[0] < 48 ? 1 : -1;
+      this.dug2 = true; const r = c.nest.royal, sx = r[0] < W / 2 ? 1 : -1;
       for (const [k, type] of [[1, 'barracks'], [2, 'nursery']]) {
         const cx = r[0] + sx * 8 * k, cells = []; for (let x = -3; x <= 3; x++) for (let y = 0; y <= 2; y++) for (let z = -2; z <= 2; z++) cells.push([cx + x, r[1] + y, r[2] - 9 + z]);
         g.planRoom(this.team, type, cells);

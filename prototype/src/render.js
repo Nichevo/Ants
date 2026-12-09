@@ -9,6 +9,8 @@ const P = new THREE.Vector3(), GN = new THREE.Vector3();
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), C = new THREE.Color();
 const HONEY = new THREE.Color(0xd9962a), HEAL = new THREE.Color(0x7dff6a);
+// ants are drawn smaller than a cell (about 0.7), so the antarium feels big around them
+const K = .7;
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 function ell(rx, ry, rz, x, y, z) { const g = new THREE.SphereGeometry(1, 14, 10); g.scale(rx, ry, rz); g.translate(x, y, z); return g; }
@@ -21,7 +23,7 @@ function strip(g) { const n = g.index ? g.toNonIndexed() : g; for (const k of Ob
 
 // Ant model: +x forward, +y up, feet at y=0. Sizes in cells.
 function antParts(type) {
-  const T = TYPES[type], s = T.s * .55, gs = T.gaster, hs = T.head;
+  const T = TYPES[type], s = T.s * .55 * K, gs = T.gaster, hs = T.head;
   const body = [
     ell(.30 * gs, .22 * gs, .22 * gs, -.42 - .08 * gs, .30 + .02 * gs, 0),   // gaster
     ell(.07, .06, .06, -.2, .27, 0),                                       // petiole
@@ -75,14 +77,14 @@ function beetleParts() {
   ];
   const seam = new THREE.BoxGeometry(1.2, .02, .03); seam.translate(-.05, .78, 0); body.push(seam);
   const legs = ph => { const out = []; [.35, .05, -.25].forEach((x, i) => [1, -1].forEach(sd => { const f = ((i + (sd > 0 ? 0 : 1)) % 2 === ph) ? .14 : -.12; const hip = [x, .3, .3 * sd], knee = [x + f * .5, .4, .62 * sd], foot = [x + f, 0, .78 * sd]; out.push(rod(hip, knee, .045), rod(knee, foot, .035)); })); return out; };
-  const sc = g => { g.scale(1.25, 1.25, 1.25); return g; };
+  const sc = g => { g.scale(1.25 * K, 1.25 * K, 1.25 * K); return g; };
   return { body: sc(mergeGeometries(body.map(strip))), legA: sc(mergeGeometries(legs(0).map(strip))), legB: sc(mergeGeometries(legs(1).map(strip))) };
 }
 function spiderParts() {
   const body = [ell(.42, .34, .36, -.45, .5, 0), ell(.28, .2, .24, .12, .42, 0), ell(.07, .07, .07, .36, .5, .08), ell(.07, .07, .07, .36, .5, -.08),
     rod([.36, .36, .06], [.5, .26, .07], .04), rod([.36, .36, -.06], [.5, .26, -.07], .04)];
   const legs = ph => { const out = []; [.3, .17, .03, -.1].forEach((x, i) => [1, -1].forEach(sd => { const f = ((i + (sd > 0 ? 0 : 1)) % 2 === ph) ? .16 : -.14; const hip = [x, .42, .14 * sd], knee = [x + f * .4 + (1.5 - i) * .2, .85, .55 * sd], foot = [x + f + (1.5 - i) * .45, 0, .95 * sd]; out.push(rod(hip, knee, .035), rod(knee, foot, .025)); })); return out; };
-  const sc = g => { g.scale(1.15, 1.15, 1.15); return g; };
+  const sc = g => { g.scale(1.15 * K, 1.15 * K, 1.15 * K); return g; };
   return { body: sc(mergeGeometries(body.map(strip))), legA: sc(mergeGeometries(legs(0).map(strip))), legB: sc(mergeGeometries(legs(1).map(strip))) };
 }
 // Spitter tower: a clay mound with a gunner's head and nozzle on top.
@@ -91,7 +93,8 @@ function towerParts() {
   const rim = new THREE.TorusGeometry(.42, .1, 6, 12); rim.rotateX(Math.PI / 2); rim.translate(0, 1.3, 0);
   const head = ell(.28, .26, .3, .05, 1.5, 0), noz = rod([.2, 1.55, 0], [.62, 1.62, 0], .07);
   const nothing = new THREE.BoxGeometry(.001, .001, .001);
-  return { body: mergeGeometries([mound, rim, head, noz].map(strip)), legA: strip(nothing), legB: strip(nothing.clone()) };
+  const tb = mergeGeometries([mound, rim, head, noz].map(strip)); tb.scale(.8, .8, .8);
+  return { body: tb, legA: strip(nothing), legB: strip(nothing.clone()) };
 }
 const SPECIAL = { beetle: beetleParts, spider: spiderParts, tower: towerParts };
 
@@ -108,9 +111,9 @@ export class AntRenderer {
       this.sets[type] = { body: mk(p.body, this.mat), legA: mk(p.legA, this.legMat), legB: mk(p.legB, this.legMat) };
       if (p.mark) { this.sets[type].mark = mk(p.mark, this.markMat); this.sets[type].mark.castShadow = false; this.sets[type].markCol = new THREE.Color(LOOK[type].color); }
     }
-    const ring = new THREE.RingGeometry(.55, .7, 24); ring.rotateX(-Math.PI / 2);
+    const ring = new THREE.RingGeometry(.42, .54, 24); ring.rotateX(-Math.PI / 2);
     this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ color: 0x7dff6a, transparent: true, opacity: .9, depthTest: false }), MAX); this.rings.renderOrder = 5; this.rings.frustumCulled = false; scene.add(this.rings);
-    const dot = new THREE.SphereGeometry(.16, 8, 6);
+    const dot = new THREE.SphereGeometry(.12, 8, 6);
     this.carry = new THREE.InstancedMesh(dot, new THREE.MeshStandardMaterial({ roughness: .8 }), MAX); this.carry.frustumCulled = false; this.carry.castShadow = true; scene.add(this.carry);
     this.food = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.32, 0), new THREE.MeshStandardMaterial({ color: 0xe8c56a, roughness: .7, flatShading: true }), 600); this.food.frustumCulled = false; this.food.castShadow = true; scene.add(this.food);
     this.jobs = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 1.02, 1.02), new THREE.MeshBasicMaterial({ color: 0xffa640, transparent: true, opacity: .3, depthWrite: false, depthTest: false }), 3000); this.jobs.frustumCulled = false; this.jobs.renderOrder = 4; scene.add(this.jobs);
@@ -159,7 +162,7 @@ export class AntRenderer {
       if (set.mark) { set.mark.setMatrixAt(i, tmpM); set.mark.setColorAt(i, set.markCol); } C.multiplyScalar(u.type === 'spider' ? .7 : .8); set.legA.setColorAt(i, C); set.legB.setColorAt(i, C);
       if (sel.has(u.squad)) { tmpM.makeTranslation(P.x, P.y + .02, P.z); this.rings.setMatrixAt(ri.n++, tmpM); }
       if (u.carry) {
-        tmpP.copy(P).addScaledVector(X, .55 * TYPES[u.type].s).addScaledVector(Y, .25);
+        tmpP.copy(P).addScaledVector(X, .55 * K * TYPES[u.type].s).addScaledVector(Y, .2);
         tmpM.makeTranslation(tmpP.x, tmpP.y, tmpP.z); this.carry.setMatrixAt(ci.n, tmpM);
         this.carry.setColorAt(ci.n++, C.set(u.carry === 'food' ? 0xf0cf72 : u.carry === 'dew' ? 0xc8f07a : 0x7a5634));
       }
