@@ -141,7 +141,7 @@ function sideView() {
   if (!sliceOn) setSlice(true, r[2] + 1);
   controls.target.set(r[0] + 6, r[1] + 3, sliceZ); camera.position.set(r[0] + 6, r[1] + 9, sliceZ + 40); controls.update();
 }
-function setTool(t) { tool = t; tunnelStart = null; controls.enableZoom = true; if (typeof ghost !== 'undefined') ghost.count = 0; for (const b of document.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === t); renderer.domElement.style.cursor = t === 'select' ? 'default' : 'crosshair'; }
+function setTool(t) { tool = t; tunnelStart = null; controls.enableZoom = t !== 'tunnel' && t !== 'chamber'; if (typeof ghost !== 'undefined') ghost.count = 0; for (const b of document.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === t); renderer.domElement.style.cursor = t === 'select' ? 'default' : 'crosshair'; }
 let fog = true, seen = new Set(), fogT = 0;
 const hiddenFn = u => (sliceOn && u.cell[2] > sliceZ && !sel.has(u.squad)) || (fog && u.team !== undefined && u.team !== 0 && !seen.has(u));
 // fog of war for units: you only see enemies near your own ants (scouts matter)
@@ -176,15 +176,7 @@ const usePlane = () => xray && !sliceOn;
 function setLevel(y) { digLevel = Math.max(1, Math.min(H - 2, y)); $('lvl').value = digLevel; $('lvlv').textContent = 'row ' + digLevel; }
 function digTarget(cx, cy) {
   ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
-  // tunnel end: aim on a flat layer at the start's depth plus the wheel offset; Alt makes a straight shaft
-  if (tool === 'tunnel' && tunnelStart && !sliceOn) {
-    const s = tunnelStart, y = Math.max(1, Math.min(H - 2, s[1] + tunnelDy));
-    if (keys['alt']) return [s[0], y, s[2]];
-    const o = ray.ray.origin, d = ray.ray.direction; if (Math.abs(d.y) < 1e-4) return null;
-    const t = (y + .5 - o.y) / d.y; if (t < 0) return null;
-    const x = Math.floor(o.x + d.x * t), z = Math.floor(o.z + d.z * t);
-    return game.world.inb(x, y, z) ? [x, y, z] : null;
-  }
+  if ((tool === 'tunnel' || tool === 'chamber') && !sliceOn) return toolTarget();
   if (usePlane()) {
     const o = ray.ray.origin, d = ray.ray.direction; if (Math.abs(d.y) < 1e-4) return null;
     const t = (digLevel + .5 - o.y) / d.y; if (t < 0) return null;
@@ -215,9 +207,44 @@ function tunnelCells(a, b) {
   }
   return [...out.values()];
 }
+// ---- aiming tunnels and chambers ----
+// The spot is straight below the cursor, at a depth you set with the wheel. It snaps onto existing tunnels,
+// chambers and planned cells near that spot, and in X-ray you can click a glowing tunnel directly.
+let snapNote = '', digDepth = 0;
+const openAt = (X, Y, Z) => { const w = game.world; return w.inb(X, Y, Z) && ((w.vox[w.idx(X, Y, Z)] === 0 && Y < w.surf[X + W * Z] && !w.unknown(X, Y, Z)) || game.colonies[0].jobs.has(w.idx(X, Y, Z))); };
+function floorOf(c) { let [x, y, z] = c; for (let k = 0; k < 3 && y > 1 && openAt(x, y - 1, z); k++) y--; return [x, y, z]; }
+function snapAt(x, y, z, r) {
+  let best = null, bd = 1e9;
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let dy = -r; dy <= r; dy++) {
+    if (!openAt(x + dx, y + dy, z + dz)) continue; const d = dy * dy * 2 + dx * dx + dz * dz; if (d < bd) { bd = d; best = [x + dx, y + dy, z + dz]; }
+  }
+  return best && floorOf(best);
+}
+function snapName(c) { const w = game.world; return game.colonies[0].jobs.has(w.idx(...c)) ? 'snaps to a planned tunnel' : 'joins an existing tunnel'; }
+function toolTarget() {
+  const w = game.world, o = ray.ray.origin, d = ray.ray.direction; snapNote = '';
+  const alt = keys['alt'] && tool === 'tunnel' && tunnelStart;
+  if (xray && !alt) { const t = w.raycast(o, d, 400, openAt); if (t && !t.floor) { const c = floorOf([t.x, t.y, t.z]); snapNote = snapName(c); return c; } }
+  const h = w.raycast(o, d); if (!h || h.floor) return null;
+  let x = h.x, z = h.z;
+  // in X-ray you see through the soil, so aim where the ray crosses the chosen depth, not under the surface
+  const atDepth = y => { if (!xray || Math.abs(d.y) < 1e-4) return; const t = (y + .5 - o.y) / d.y; if (t <= 0) return; const X = Math.floor(o.x + d.x * t), Z = Math.floor(o.z + d.z * t); if (w.inb(X, y, Z)) { x = X; z = Z; } };
+  if (tool === 'tunnel' && tunnelStart) {
+    const s = tunnelStart, y = Math.max(1, Math.min(H - 2, s[1] + tunnelDy));
+    if (alt) return [s[0], y, s[2]];
+    atDepth(y);
+    const sn = snapAt(x, y, z, 2); if (sn && !(sn[0] === s[0] && sn[2] === s[2] && sn[1] === s[1])) { snapNote = snapName(sn); return sn; }
+    return [x, y, z];
+  }
+  let y = Math.max(1, w.top(x, z) - digDepth);
+  if (xray && digDepth) { atDepth(y); y = Math.max(1, w.top(x, z) - digDepth); }
+  const sn = snapAt(x, y, z, digDepth ? 2 : 3); if (sn) { snapNote = snapName(sn); return sn; }
+  return [x, y, z];
+}
 let tunnelStart = null, tunnelDy = 0;
 // while a tunnel is being laid, the wheel (or R / PgDn) sets how far the end goes down or up
-function setTunnelStart(c) { tunnelStart = c; tunnelDy = 0; controls.enableZoom = !c; }
+function setTunnelStart(c) { tunnelStart = c; tunnelDy = 0; }
+function nudgeDepth(d) { digDepth = Math.max(0, Math.min(H - 4, digDepth - d)); hoverPlan(mouse.x, mouse.y); }
 function nudgeTunnel(d) { tunnelDy = Math.max(1 - tunnelStart[1], Math.min(H - 2 - tunnelStart[1], tunnelDy + d)); hoverPlan(mouse.x, mouse.y); }
 function planCells(c) {
   if (!c) return [];
@@ -293,13 +320,26 @@ function hoverPlan(cx, cy) {
 const guideLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]), new THREE.LineDashedMaterial({ color: 0x7fe0ff, dashSize: .5, gapSize: .3, depthTest: false, transparent: true }));
 guideLine.renderOrder = 9; guideLine.visible = false; scene.add(guideLine);
 const depthTip = document.createElement('div'); depthTip.className = 'depthtip'; document.body.appendChild(depthTip);
+const boxEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.12, 1.12, 1.12));
+const aimBox = new THREE.LineSegments(boxEdges, new THREE.LineBasicMaterial({ color: 0x7fe0ff, depthTest: false, transparent: true }));
+const startBox = new THREE.LineSegments(boxEdges, new THREE.LineBasicMaterial({ color: 0xffb340, depthTest: false, transparent: true }));
+aimBox.renderOrder = startBox.renderOrder = 10; aimBox.visible = startBox.visible = false; scene.add(aimBox, startBox);
 function tunnelGuide(c, cx, cy) {
-  const on = tool === 'tunnel' && tunnelStart && c;
-  guideLine.visible = !!on; depthTip.style.display = on ? 'block' : 'none'; if (!on) return;
+  const on = (tool === 'tunnel' || tool === 'chamber') && c && !sliceOn;
+  guideLine.visible = aimBox.visible = !!on; depthTip.style.display = on ? 'block' : 'none';
+  startBox.visible = !!(tool === 'tunnel' && tunnelStart); if (tunnelStart) startBox.position.set(tunnelStart[0] + .5, tunnelStart[1] + .5, tunnelStart[2] + .5);
+  if (!on) return;
+  aimBox.position.set(c[0] + .5, c[1] + .5, c[2] + .5); aimBox.material.color.set(snapNote ? 0x7dff6a : 0x7fe0ff);
+  if (!(tool === 'tunnel' && tunnelStart)) {
+    const top = game.world.top(c[0], c[2]), below = Math.max(0, top - c[1]);
+    guideLine.geometry.setFromPoints([new THREE.Vector3(c[0] + .5, c[1] + .5, c[2] + .5), new THREE.Vector3(c[0] + .5, Math.max(top, c[1]) + 1.5, c[2] + .5)]); guideLine.computeLineDistances();
+    depthTip.innerHTML = `<b>${tool === 'tunnel' ? 'Start' : 'Chamber floor'}: ${below ? below + ' below the surface' : 'at the surface'}</b>${snapNote ? ' · <i>' + snapNote + '</i>' : ''}<br><span>Wheel or R / PgDn: deeper or higher · Shift+wheel: zoom${xray ? '' : ' · X-ray (X) lets you click tunnels directly'}</span>`;
+    depthTip.style.transform = `translate(${cx + 18}px,${cy + 14}px)`; return;
+  }
   const top = game.world.surf[c[0] + W * c[2]] ?? c[1];
   guideLine.geometry.setFromPoints([new THREE.Vector3(c[0] + .5, c[1] + .5, c[2] + .5), new THREE.Vector3(c[0] + .5, Math.max(top, c[1]) + 1.5, c[2] + .5)]); guideLine.computeLineDistances();
   const dy = c[1] - tunnelStart[1], below = top - c[1];
-  depthTip.innerHTML = `<b>${dy === 0 ? 'Level' : dy < 0 ? '↓ ' + -dy + ' down' : '↑ ' + dy + ' up'}</b> from start · ${below > 0 ? below + ' below the surface' : 'at the surface'}<br><span>Wheel or R / PgDn: deeper or higher · hold Alt: straight shaft · Shift+click: keep going</span>`;
+  depthTip.innerHTML = `<b>End: ${dy === 0 ? 'level' : dy < 0 ? '↓ ' + -dy + ' down' : '↑ ' + dy + ' up'}</b> from start · ${below > 0 ? below + ' below the surface' : 'at the surface'}${snapNote ? ' · <i>' + snapNote + '</i>' : ''}<br><span>Wheel or R / PgDn: deeper or higher · hold Alt: straight shaft · Shift+click: keep going · right-click: cancel</span>`;
   depthTip.style.transform = `translate(${cx + 18}px,${cy + 14}px)`;
 }
 // defenses go on floor cells (the air cell just above the ground you click)
@@ -315,7 +355,7 @@ function orderTarget(cx, cy) {
   if (xray && !sliceOn) {
     ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
     const t = w.raycast(ray.ray.origin, ray.ray.direction, 400, (x, y, z) => w.vox[w.idx(x, y, z)] === 0 && y < w.surf[x + W * z] && !w.unknown(x, y, z) && w.walkable(x, y, z));
-    if (t) return [t.x, t.y, t.z];
+    if (t && !t.floor) return [t.x, t.y, t.z];
   }
   const h = terrainHit(cx, cy); if (!h) return null;
   // clicking the pond: bridgers swim out to the surface, others can walk on a bridge that is already there
@@ -408,8 +448,8 @@ addEventListener('keydown', e => {
   else if (k === 'g') setTool(tool === 'dig' ? 'select' : 'dig');
   else if (k === 't') setTool(tool === 'tunnel' ? 'select' : 'tunnel');
   else if (k === 'c') setTool(tool === 'chamber' ? 'select' : 'chamber');
-  else if (tunnelStart && tool === 'tunnel' && (k === 'r' || k === 'pageup')) nudgeTunnel(1);
-  else if (tunnelStart && tool === 'tunnel' && (k === 'f' && e.shiftKey || k === 'pagedown')) nudgeTunnel(-1);
+  else if ((tool === 'tunnel' || tool === 'chamber') && !sliceOn && (k === 'r' || k === 'pageup')) tunnelStart && tool === 'tunnel' ? nudgeTunnel(1) : nudgeDepth(1);
+  else if ((tool === 'tunnel' || tool === 'chamber') && !sliceOn && (k === 'f' && e.shiftKey || k === 'pagedown')) tunnelStart && tool === 'tunnel' ? nudgeTunnel(-1) : nudgeDepth(-1);
   else if (k === 'alt') { e.preventDefault(); hoverPlan(mouse.x, mouse.y); }
   else if (k === 'r' || k === 'pageup') { setLevel(digLevel + 1); hoverPlan(mouse.x, mouse.y); }
   else if (k === 'f' && e.shiftKey || k === 'pagedown') { setLevel(digLevel - 1); hoverPlan(mouse.x, mouse.y); }
@@ -432,7 +472,14 @@ addEventListener('keydown', e => {
   else if (e.ctrlKey && k === 'a') { e.preventDefault(); sel = new Set(game.squads.filter(s => s.team === 0)); updateSel(); }
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; if (e.key === 'Alt') { e.preventDefault(); hoverPlan(mouse.x, mouse.y); } });
-addEventListener('wheel', e => { if (tool === 'tunnel' && tunnelStart) { e.preventDefault(); nudgeTunnel(e.deltaY > 0 ? -1 : 1); } }, { passive: false });
+addEventListener('wheel', e => {
+  if (e.target !== cv || (tool !== 'tunnel' && tool !== 'chamber') || sliceOn) return;
+  e.preventDefault();
+  // Shift+wheel still zooms while these tools are out
+  if (e.shiftKey) { const off = camera.position.clone().sub(controls.target).multiplyScalar(e.deltaY > 0 ? 1.12 : 1 / 1.12); if (off.length() > 12 && off.length() < 260) camera.position.copy(controls.target).add(off); return; }
+  const step = e.deltaY > 0 ? -1 : 1;
+  if (tool === 'tunnel' && tunnelStart) nudgeTunnel(step); else nudgeDepth(step);
+}, { passive: false });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // pull the selected squads (or every squad if none is selected) back to the nest entrance, ignoring enemies
 function retreat() {
