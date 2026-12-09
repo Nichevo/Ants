@@ -73,7 +73,7 @@ An ant colony real-time strategy game. You are the will of the colony: the queen
 | 1 / 2 / 3 / 4 | Hatch worker / soldier squad / acid gunner squad / scout pair |
 | B / N | Place a spitter tower / pit trap |
 | G | Dig brush: left paints dig marks, right erases |
-| T | Tunnel tool: click start, then end (Shift keeps going) |
+| T | Tunnel tool: click start, then end (Shift keeps going). After the first click, the wheel or R / PgDn moves the end deeper or higher; hold Alt for a straight shaft |
 | C | Chamber stamp (size from the brush slider) |
 | K / Delete | Eraser: sweep to remove planned cells, Shift+click removes a connected section |
 | Ctrl+Z | Undo the last dig plan change |
